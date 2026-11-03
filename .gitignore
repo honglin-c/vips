@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.vscode/
+.idea/
+
+# Data, checkpoints and experiment outputs (download / generate locally)
+dataset/
+save/
+save_*/
+wandb/
+logs/
+*.log
+
+# Large binary assets
+*.npy
+*.npz
+*.pt
+*.fbx
+*.obj
+*.glb
+*.ply
+*.blend*
+*.mp4
+*.png
+*.zip
+
+# Blender scene used by blender_render/ (tracked despite *.blend* above)
+!blender_render/vips_viewer_overlay.blend
