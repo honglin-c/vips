@@ -487,18 +487,31 @@ def create_data_samples(raw_data_dir=RAW_DATA_DIR, dataset_dir=DATASET_DIR):
 
 ###################################### TEST SET CREATION #################################################
 
+def _clip_root(sp_dir: Path):
+    """
+    Return the directory that holds the clip folders of a species, or None.
+    Supports <species>/sam3/<clip>/... and <species>/<clip>/... (clip folders are
+    recognised by their riganything/ subfolder).
+    """
+    if (sp_dir / "sam3").is_dir():
+        return sp_dir / "sam3"
+    if any((c / "riganything").is_dir() for c in sp_dir.iterdir() if c.is_dir()):
+        return sp_dir
+    return None
+
+
 def _discover_species_dirs(raw_root: Path):
     """
     Supports both:
-      A) raw_root/<species>/sam3/...
-      B) raw_root/<category>/<species>/sam3/...
+      A) raw_root/<species>/[sam3/]<clip>/...
+      B) raw_root/<category>/<species>/[sam3/]<clip>/...
     Returns list of tuples: (category, species_dir)
     """
     out = []
 
     # Case A: raw_root directly contains species dirs
     for p in sorted([x for x in raw_root.iterdir() if x.is_dir()]):
-        if (p / "sam3").is_dir():
+        if _clip_root(p) is not None:
             out.append(("__nocat__", p))
 
     if out:
@@ -507,7 +520,7 @@ def _discover_species_dirs(raw_root: Path):
     # Case B: raw_root contains categories, which contain species
     for cat_dir in sorted([x for x in raw_root.iterdir() if x.is_dir()]):
         for sp_dir in sorted([x for x in cat_dir.iterdir() if x.is_dir()]):
-            if (sp_dir / "sam3").is_dir():
+            if _clip_root(sp_dir) is not None:
                 out.append((cat_dir.name, sp_dir))
 
     return out
@@ -848,8 +861,8 @@ def create_test_data_samples(
     Create processed tensors for test set samples, with CLI-overridable dirs.
 
     Expected layouts:
-      (Preferred) test_raw_data_dir/<cat>/<species>/sam3/<clip>/...
-      (Also ok)   test_raw_data_dir/<species>/sam3/<clip>/...
+      (Preferred) test_raw_data_dir/<cat>/<species>/[sam3/]<clip>/...
+      (Also ok)   test_raw_data_dir/<species>/[sam3/]<clip>/...
 
     std is set to the training dataset std scalar from <train_dataset_dir>/cond.npy
 
@@ -869,7 +882,7 @@ def create_test_data_samples(
     if not species_entries:
         raise SystemExit(
             f"[ERR] No species dirs found under: {raw_root} "
-            f"(expected .../<species>/sam3 or .../<cat>/<species>/sam3)"
+            f"(expected .../<species>/[sam3/]<clip> or .../<cat>/<species>/[sam3/]<clip>)"
         )
 
     if train_dataset_dir is None:
@@ -886,12 +899,12 @@ def create_test_data_samples(
 
     for category, sp_dir in species_entries:
         species = sp_dir.name
-        sam3_root = sp_dir / "sam3"
-        if not sam3_root.is_dir():
-            print(f"[SKIP] no sam3/ under species: {category}/{species}")
+        sam3_root = _clip_root(sp_dir)
+        if sam3_root is None:
+            print(f"[SKIP] no clip dirs under species: {category}/{species}")
             continue
 
-        clip_dirs = sorted([p for p in sam3_root.iterdir() if p.is_dir()])
+        clip_dirs = sorted([p for p in sam3_root.iterdir() if p.is_dir() and (p / "riganything").is_dir()])
         if not clip_dirs:
             print(f"[SKIP] no clip dirs under: {sam3_root}")
             continue

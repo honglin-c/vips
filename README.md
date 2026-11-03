@@ -26,17 +26,18 @@ This code was tested on Ubuntu 22.04 and requires:
 conda env create -f environment.yaml
 conda activate vips
 pip install git+https://github.com/inbar-2344/Motion.git
-pip install git+https://github.com/NVlabs/nvdiffrast.git
+pip install --no-build-isolation git+https://github.com/NVlabs/nvdiffrast.git
 ```
 
 [Motion](https://github.com/inbar-2344/Motion) provides the BVH utilities and [nvdiffrast](https://github.com/NVlabs/nvdiffrast) is used only to render the sampled poses; neither is on PyPI, hence the two extra installs.
 
 ### 2. Download the pretrained checkpoint and test sets
 
-Download the checkpoint from [Google Drive](https://drive.google.com/drive/folders/13DRgngLgER5OGj6qKnulE481BPQ4f0fE?usp=sharing) and the two processed test sets, `test_seen_species.zip` (3.5 GB) and `test_unseen_species.zip` (1.9 GB), from [this Google Drive folder](https://drive.google.com/drive/folders/1WLKM2-mTxFahbcHSfRD4_8sykr4GiFU6), for example with [gdown](https://github.com/wkentaro/gdown):
+The checkpoint and the two processed test sets, `test_seen_species.zip` (3.5 GB) and `test_unseen_species.zip` (1.9 GB), are in our [Google Drive folder](https://drive.google.com/drive/folders/13DRgngLgER5OGj6qKnulE481BPQ4f0fE?usp=sharing) under `checkpoints/` and `data/test_set/`. Download them by hand, or with [gdown](https://github.com/wkentaro/gdown):
 
 ```shell
 pip install gdown
+gdown --folder 1A0UbhZ6GHCjiFtD2wOwPhU2tKuAIcwwF -O save/all_100_v3_resample_dataset_truebones_bs_32_latentdim_128
 gdown 1-8YgDQa6b7FidAfO15XwBwZuEQb9TUeW -O test_seen_species.zip
 gdown 1oisl1mUD_Tfu1qAdh7hfbqwCWgbw5Pv9 -O test_unseen_species.zip
 mkdir -p dataset
@@ -173,19 +174,19 @@ Meshes in our data are auto-rigged with [RigAnything](https://github.com/Isabell
 
 ## Training
 
-Training needs the processed training set from the [Hugging Face repo](https://huggingface.co/datasets/chl9797/vips-4d-motion) and runs with `python -m train.train_vips`. The download, the exact command used for the released checkpoint and all options are described below.
+Training needs the processed training set, `all_100_processed_v3.zip` (1.3 GB) under `data/training_set/` of the [Google Drive folder](https://drive.google.com/drive/folders/13DRgngLgER5OGj6qKnulE481BPQ4f0fE?usp=sharing), and runs with `python -m train.train_vips`. The download, the exact command used for the released checkpoint and all options are described below.
 
 <details>
 <summary>Show details</summary>
 
-Download the processed training set into `dataset/all_100_processed_v3/`:
+Download and extract the processed training set into `dataset/all_100_processed_v3/`:
 
 ```shell
-hf download chl9797/vips-4d-motion --repo-type dataset --local-dir dataset/all_100_processed_v3 --include "processed_train/*"
-mv dataset/all_100_processed_v3/processed_train/* dataset/all_100_processed_v3/ && rmdir dataset/all_100_processed_v3/processed_train
-tar -xf dataset/all_100_processed_v3/poses.tar -C dataset/all_100_processed_v3
+gdown 1HbJl9nfUszN3LRSVkaLYpii-urDw3sP7 -O all_100_processed_v3.zip
+unzip -q all_100_processed_v3.zip -d dataset
 ```
- Training reads the processed dataset from `DATASET_DIR` in `data_loaders/truebones/truebones_utils/param_utils.py`, which points at `dataset/all_100_processed_v3` by default; change it to train on your own processed set (see Preparing the training data).
+
+The folder holds `cond.npy` (one entry per character), `poses/` (one `.npy` per pose sample) and `metadata.txt`. Training reads the processed dataset from `DATASET_DIR` in `data_loaders/truebones/truebones_utils/param_utils.py`, which points at `dataset/all_100_processed_v3` by default; change it to train on your own processed set (see Preparing the training data).
 
 To train from scratch:
 
@@ -195,8 +196,7 @@ python -m train.train_vips \
   --lambda_simple 1e0 --lambda_reg 1e1 \
   --batch_size 32 --device 0 \
   --save_interval 5000 \
-  --gen_during_training --gen_num_repetitions 6 --gen_num_samples 3 \
-  --ml_platform_type WandBPlatform
+  --gen_during_training --gen_num_repetitions 6 --gen_num_samples 3
 ```
 
 The released checkpoint was not trained from scratch with this command. Due to time constraints it was resumed from step 260k of an earlier run that used the same settings but no pose-magnitude resampling of the training data. The exact command used was:
@@ -264,16 +264,25 @@ The test-set creation script reads the raw output of the reconstruction and rigg
 
 ```
 <raw_test_dir>/
-  <category>/<Species>/sam3/<clip>/          # e.g. bipeds/Duck/sam3/000  (the <category> level is optional)
-    sam3d/<frame>.{obj,glb}                  # reconstructed rest-pose mesh (OBJ preferred over GLB)
+  <category>/<Species>/<clip>/               # e.g. bipeds/Duck/000  (the <category> level is optional,
+    sam3d/<frame>.{obj,glb}                  #   and an extra sam3/ level between <Species> and <clip> is accepted)
+    sam3d_vertex_features/<frame>.npy        # per-vertex Diff3F features (optional)
     riganything/<frame>/<frame>.npz          # rig: joints, parents, skinning_weights, joint_features
 ```
 
-and builds one `cond.npy` entry per `<Species>___<clip>___<frame>`:
+The raw data of both released test sets is on [Hugging Face](https://huggingface.co/datasets/chl9797/vips-4d-motion) in this layout, as one tar per species under `test_sets/raw/<set>/<category>/`, e.g.
+
+```shell
+pip install -U huggingface_hub
+hf download chl9797/vips-4d-motion --repo-type dataset --local-dir raw_dl --include "test_sets/raw/test_unseen_species/quadrupeds/Bear.tar"
+mkdir -p raw_test && tar -xf raw_dl/test_sets/raw/test_unseen_species/quadrupeds/Bear.tar -C raw_test
+```
+
+The script builds one `cond.npy` entry per `<Species>___<clip>___<frame>`:
 
 ```shell
 python -m utils.create_dataset_test \
-  --raw_data_dir <raw_test_dir> \
+  --raw_data_dir raw_test \
   --dataset_dir dataset/my_test_set \
   --train_dataset_dir dataset/all_100_processed_v3
 ```
