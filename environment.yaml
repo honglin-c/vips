@@ -1,4 +1,4 @@
-name: anytop
+name: vips
 channels:
   - defaults
   - conda-forge

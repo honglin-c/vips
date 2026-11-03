@@ -24,12 +24,12 @@ This code was tested on Ubuntu 22.04 and requires:
 
 ```shell
 conda env create -f environment.yaml
-conda activate anytop
+conda activate vips
 pip install git+https://github.com/inbar-2344/Motion.git
 pip install git+https://github.com/NVlabs/nvdiffrast.git
 ```
 
-The environment is named `anytop` because the code base is built on [AnyTop](https://github.com/Anytop2025/Anytop) (see Acknowledgments). [Motion](https://github.com/inbar-2344/Motion) provides the BVH utilities and [nvdiffrast](https://github.com/NVlabs/nvdiffrast) is used only to render the sampled poses; neither is on PyPI, hence the two extra installs.
+[Motion](https://github.com/inbar-2344/Motion) provides the BVH utilities and [nvdiffrast](https://github.com/NVlabs/nvdiffrast) is used only to render the sampled poses; neither is on PyPI, hence the two extra installs.
 
 ### 2. Download the pretrained checkpoint and test sets
 
