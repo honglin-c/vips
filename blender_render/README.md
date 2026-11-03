@@ -18,7 +18,7 @@ The scripts take the output directory of `sample.generate` as is. For every samp
 reference_mesh/<key>/0000.glb textured reference mesh
 ```
 
-where `<key>` is the object key of the character, e.g. `Bear___000_00___0000`. The `reference_mesh/` folder is created by `utils/render_npz_dir_to_png.py`, which `sample.generate` runs after sampling (so do not set `ANYTOP_SKIP_RENDER` if you want textures). The reference mesh has the same vertices as the posed OBJ, so its UVs and texture are transferred by vertex index. Samples without a reference mesh are rendered untextured in grey.
+where `<key>` is the object key of the character, e.g. `Bear___000_00___0000`. The `reference_mesh/` folder is created by `utils/render_npz_dir_to_png.py`, which `sample.generate` runs after sampling (so do not set `VIPS_SKIP_RENDER` if you want textures). The reference mesh has the same vertices as the posed OBJ, so its UVs and texture are transferred by vertex index. Samples without a reference mesh are rendered untextured in grey.
 
 ## Rendering
 

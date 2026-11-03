@@ -18,7 +18,7 @@ def main():
     fixseed(args.seed)
     save_dir = args.save_dir
     if save_dir is None:
-        prefix = "AnyTop"
+        prefix = "ViPS"
         if args.model_prefix is not None:
             prefix = args.model_prefix
         model_name = f'{prefix}_dataset_truebones_bs_{args.batch_size}_latentdim_{args.latent_dim}'

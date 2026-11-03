@@ -108,7 +108,7 @@ For each character and repetition the script writes to `--output_dir`:
 * `<key>_rep_<r>_mesh_#0.png` a render of the posed mesh with the skeleton overlaid
 * `<key>_rep_<r>_mesh_#0_tex.png` a render of the posed textured mesh, using the reference mesh from `glbs/`
 
-Rendering runs once after sampling by calling `utils/render_npz_dir_to_png.py` on the output directory. Set `ANYTOP_SKIP_RENDER=1` to skip it, and rerun the renderer later:
+Rendering runs once after sampling by calling `utils/render_npz_dir_to_png.py` on the output directory. Set `VIPS_SKIP_RENDER=1` to skip it, and rerun the renderer later:
 
 ```shell
 python utils/render_npz_dir_to_png.py --in_dir <output_dir> --dataset_root dataset/test_unseen_species --overwrite
@@ -173,7 +173,7 @@ Meshes in our data are auto-rigged with [RigAnything](https://github.com/Isabell
 
 ## Training
 
-Training needs the processed training set from the [Hugging Face repo](https://huggingface.co/datasets/chl9797/vips-4d-motion) and runs with `python -m train.train_anytop`. The download, the exact command used for the released checkpoint and all options are described below.
+Training needs the processed training set from the [Hugging Face repo](https://huggingface.co/datasets/chl9797/vips-4d-motion) and runs with `python -m train.train_vips`. The download, the exact command used for the released checkpoint and all options are described below.
 
 <details>
 <summary>Show details</summary>
@@ -190,7 +190,7 @@ tar -xf dataset/all_100_processed_v3/poses.tar -C dataset/all_100_processed_v3
 To train from scratch:
 
 ```shell
-python -m train.train_anytop \
+python -m train.train_vips \
   --model_prefix all_100_v3_resample \
   --lambda_simple 1e0 --lambda_reg 1e1 \
   --batch_size 32 --device 0 \
@@ -202,7 +202,7 @@ python -m train.train_anytop \
 The released checkpoint was not trained from scratch with this command. Due to time constraints it was resumed from step 260k of an earlier run that used the same settings but no pose-magnitude resampling of the training data. The exact command used was:
 
 ```shell
-python -m train.train_anytop \
+python -m train.train_vips \
   --model_prefix all_100_v3_resample \
   --lambda_simple 1e0 --lambda_reg 1e1 \
   --batch_size 32 --device 1 \

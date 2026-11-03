@@ -1,4 +1,4 @@
-from model.anytop import AnyTop
+from model.vips import ViPS
 from diffusion import gaussian_diffusion as gd
 from diffusion.respace import SpacedDiffusion, space_timesteps
 from data_loaders.truebones.truebones_utils.param_utils import FEATS_LEN, MAX_JOINTS
@@ -9,7 +9,7 @@ def load_model(model, state_dict):
     assert all([k.startswith('clip_model.') for k in missing_keys])
 
 def create_model_and_diffusion_general_skeleton(args):
-    model = AnyTop(**get_gmdm_args(args))
+    model = ViPS(**get_gmdm_args(args))
     diffusion = create_gaussian_diffusion(args)
     return model, diffusion
 

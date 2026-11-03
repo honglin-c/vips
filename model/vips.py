@@ -25,7 +25,7 @@ def create_sin_embedding(positions: torch.Tensor, dim: int, max_period: float = 
     phase = positions / (max_period_tensor ** (adim / (half_dim - 1)))
     return torch.cat([torch.cos(phase), torch.sin(phase)], dim=-1)
 
-class AnyTop(nn.Module):
+class ViPS(nn.Module):
     def __init__(self, max_joints, feature_len,
                  latent_dim=256, ff_size=1024, num_layers=8, num_heads=4, dropout=0.1,
                  activation="gelu", t5_out_dim = 512, root_input_feats=13,

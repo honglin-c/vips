@@ -304,8 +304,8 @@ def main(args=None, cond_dict=None):
     # This will render all *.npz under out_path to PNGs with the same stem.
     cond_path = getattr(args, "cond_path", None)
     dataset_path = os.path.dirname(cond_path) if cond_path else os.path.dirname(opt.cond_file)
-    if os.environ.get("ANYTOP_SKIP_RENDER", "0").strip().lower() in {"1", "true", "yes"}:
-        print("[POST] Skipping NPZ -> PNG render because ANYTOP_SKIP_RENDER=1")
+    if os.environ.get("VIPS_SKIP_RENDER", "0").strip().lower() in {"1", "true", "yes"}:
+        print("[POST] Skipping NPZ -> PNG render because VIPS_SKIP_RENDER=1")
     else:
         _run_render_npz_dir_to_png(
             in_dir=out_path,
