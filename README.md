@@ -33,13 +33,15 @@ pip install git+https://github.com/NVlabs/nvdiffrast.git
 
 ### 2. Download the pretrained checkpoint and test sets
 
-Download the checkpoint from [Google Drive](https://drive.google.com/drive/folders/13DRgngLgER5OGj6qKnulE481BPQ4f0fE?usp=sharing) and the two test sets from the [ViPS dataset on Hugging Face](https://huggingface.co/datasets/chl9797/vips-4d-motion):
+Download the checkpoint from [Google Drive](https://drive.google.com/drive/folders/13DRgngLgER5OGj6qKnulE481BPQ4f0fE?usp=sharing) and the two processed test sets, `test_seen_species.zip` (3.5 GB) and `test_unseen_species.zip` (1.9 GB), from [this Google Drive folder](https://drive.google.com/drive/folders/1WLKM2-mTxFahbcHSfRD4_8sykr4GiFU6), for example with [gdown](https://github.com/wkentaro/gdown):
 
 ```shell
-pip install -U huggingface_hub
-hf download chl9797/vips-4d-motion --repo-type dataset --local-dir dataset --include "test_sets/test_seen_species/*" "test_sets/test_unseen_species/*"
-mv dataset/test_sets/* dataset/ && rmdir dataset/test_sets
-for s in test_seen_species test_unseen_species; do tar -xf dataset/$s/glbs.tar -C dataset/$s; done
+pip install gdown
+gdown 1-8YgDQa6b7FidAfO15XwBwZuEQb9TUeW -O test_seen_species.zip
+gdown 1oisl1mUD_Tfu1qAdh7hfbqwCWgbw5Pv9 -O test_unseen_species.zip
+mkdir -p dataset
+unzip -q test_seen_species.zip && mv eccv_train dataset/test_seen_species
+unzip -q test_unseen_species.zip && mv eccv_test dataset/test_unseen_species
 ```
 
 so that the layout matches:
@@ -53,16 +55,14 @@ dataset/
   test_seen_species/    # test set: unseen individuals of species SEEN during training (238 characters, 72 species)
     cond.npy            # skeleton, mesh, skinning weights and features for every character
     metadata.txt
-    characters.jsonl    # one row per character
-    glbs/               # textured reference meshes, used only for rendering (extracted from glbs.tar)
+    glbs/               # textured reference meshes, used only for rendering
   test_unseen_species/  # test set: unseen individuals of species UNSEEN during training (132 characters, 42 species)
     cond.npy
     metadata.txt
-    characters.jsonl
     glbs/
 ```
 
-Both sets are test sets. Neither contains characters used in training: `test_seen_species` holds new individuals of species the model was trained on, and `test_unseen_species` holds individuals of species the model never saw. The raw inputs of every test character (reference image, SAM 3D mesh, RigAnything rig) are in `test_sets/raw/` of the same repo. The processed training set is available in the same repo under `processed_train/`; it is only needed for training or for building your own test set.
+Both sets are test sets. Neither contains characters used in training: `test_seen_species` holds new individuals of species the model was trained on, and `test_unseen_species` holds individuals of species the model never saw. The raw, unprocessed data behind them (reference image, SAM 3D mesh and RigAnything rig of every character) and the processed training set are in the [ViPS dataset on Hugging Face](https://huggingface.co/datasets/chl9797/vips-4d-motion); neither is needed for inference.
 
 `args.json` must sit next to the checkpoint: the sampling scripts read the model and diffusion hyper-parameters from it.
 
