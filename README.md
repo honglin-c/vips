@@ -2,7 +2,7 @@
 
 The official PyTorch implementation of **"ViPS: Video-informed Pose Spaces for Auto-Rigged Meshes"** (ACM Transactions on Graphics, Proc. SIGGRAPH Asia 2026).
 
-[**Project page**](https://honglin-c.github.io/vips/) | [**arXiv**](https://arxiv.org/abs/2604.17623) | [**Checkpoint & processed data**](https://huggingface.co/chl9797/vips) | [**Raw dataset**](https://huggingface.co/datasets/chl9797/vips-4d-motion)
+[**Project page**](https://honglin-c.github.io/vips/) | [**arXiv**](https://arxiv.org/abs/2604.17623) | [**Checkpoint & processed data**](https://huggingface.co/chl9797/vips) | [**Raw dataset**](https://huggingface.co/datasets/chl9797/vips-4d-motion) | [**Data viewer**](https://www.cs.columbia.edu/cg/vips-data/)
 
 ![teaser](https://honglin-c.github.io/vips/assets/vips_teaser_v2.png)
 
