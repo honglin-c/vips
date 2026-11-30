@@ -6,7 +6,7 @@ import numpy as np
 # ---------------------------------------------------------------------------
 # Processed training set: contains cond.npy, poses/ and metadata.txt.
 # Training, and sampling without --cond_path, read from this directory.
-DATASET_DIR = "dataset/all_100_processed_v3"
+DATASET_DIR = "dataset/train_set"
 
 # Raw output of the video-to-pose data pipeline, used by `utils.create_dataset`
 # to build a processed training set. Override with --raw_data_dir.

@@ -2,7 +2,7 @@
 
 The official PyTorch implementation of **"ViPS: Video-informed Pose Spaces for Auto-Rigged Meshes"** (ACM Transactions on Graphics, Proc. SIGGRAPH Asia 2026).
 
-[**Project page**](https://honglin-c.github.io/vips/) | [**arXiv**](https://arxiv.org/abs/2604.17623) | [**Checkpoint**](https://drive.google.com/drive/folders/13DRgngLgER5OGj6qKnulE481BPQ4f0fE?usp=sharing) | [**Dataset, test sets & training set**](https://huggingface.co/datasets/chl9797/vips-4d-motion)
+[**Project page**](https://honglin-c.github.io/vips/) | [**arXiv**](https://arxiv.org/abs/2604.17623) | [**Checkpoint & processed data**](https://huggingface.co/chl9797/vips) | [**Raw dataset**](https://huggingface.co/datasets/chl9797/vips-4d-motion)
 
 ![teaser](https://honglin-c.github.io/vips/assets/vips_teaser_v2.png)
 
@@ -33,16 +33,13 @@ pip install --no-build-isolation git+https://github.com/NVlabs/nvdiffrast.git
 
 ### 2. Download the pretrained checkpoint and test sets
 
-The checkpoint and the two processed test sets, `test_seen_species.zip` (3.5 GB) and `test_unseen_species.zip` (1.9 GB), are in our [Google Drive folder](https://drive.google.com/drive/folders/13DRgngLgER5OGj6qKnulE481BPQ4f0fE?usp=sharing) under `checkpoints/` and `data/test_set/`. Download them by hand, or with [gdown](https://github.com/wkentaro/gdown):
+The checkpoint and the two processed test sets, `test_seen_species.zip` (3.5 GB) and `test_unseen_species.zip` (1.9 GB), are on [Hugging Face](https://huggingface.co/chl9797/vips). From the repository root:
 
 ```shell
-pip install gdown
-gdown --folder 1A0UbhZ6GHCjiFtD2wOwPhU2tKuAIcwwF -O save/all_100_v3_resample_dataset_truebones_bs_32_latentdim_128
-gdown 1-8YgDQa6b7FidAfO15XwBwZuEQb9TUeW -O test_seen_species.zip
-gdown 1oisl1mUD_Tfu1qAdh7hfbqwCWgbw5Pv9 -O test_unseen_species.zip
-mkdir -p dataset
-unzip -q test_seen_species.zip && mv eccv_train dataset/test_seen_species
-unzip -q test_unseen_species.zip && mv eccv_test dataset/test_unseen_species
+pip install -U huggingface_hub
+hf download chl9797/vips --local-dir . --include "save/*" "dataset/test_*.zip"
+unzip -q dataset/test_seen_species.zip -d dataset
+unzip -q dataset/test_unseen_species.zip -d dataset
 ```
 
 so that the layout matches:
@@ -174,19 +171,19 @@ Meshes in our data are auto-rigged with [RigAnything](https://github.com/Isabell
 
 ## Training
 
-Training needs the processed training set, `all_100_processed_v3.zip` (1.3 GB) under `data/training_set/` of the [Google Drive folder](https://drive.google.com/drive/folders/13DRgngLgER5OGj6qKnulE481BPQ4f0fE?usp=sharing), and runs with `python -m train.train_vips`. The download, the exact command used for the released checkpoint and all options are described below.
+Training needs the processed training set, `train_set.zip` (1.3 GB) on [Hugging Face](https://huggingface.co/chl9797/vips), and runs with `python -m train.train_vips`. The download, the exact command used for the released checkpoint and all options are described below.
 
 <details>
 <summary>Show details</summary>
 
-Download and extract the processed training set into `dataset/all_100_processed_v3/`:
+Download and extract the processed training set into `dataset/train_set/`:
 
 ```shell
-gdown 1HbJl9nfUszN3LRSVkaLYpii-urDw3sP7 -O all_100_processed_v3.zip
-unzip -q all_100_processed_v3.zip -d dataset
+hf download chl9797/vips --local-dir . --include "dataset/train_set.zip"
+unzip -q dataset/train_set.zip -d dataset
 ```
 
-The folder holds `cond.npy` (one entry per character), `poses/` (one `.npy` per pose sample) and `metadata.txt`. Training reads the processed dataset from `DATASET_DIR` in `data_loaders/truebones/truebones_utils/param_utils.py`, which points at `dataset/all_100_processed_v3` by default; change it to train on your own processed set (see Preparing the training data).
+The folder holds `cond.npy` (one entry per character), `poses/` (one `.npy` per pose sample) and `metadata.txt`. Training reads the processed dataset from `DATASET_DIR` in `data_loaders/truebones/truebones_utils/param_utils.py`, which points at `dataset/train_set` by default; change it to train on your own processed set (see Preparing the training data).
 
 To train from scratch:
 
@@ -284,7 +281,7 @@ The script builds one `cond.npy` entry per `<Species>___<clip>___<frame>`:
 python -m utils.create_dataset_test \
   --raw_data_dir raw_test \
   --dataset_dir dataset/my_test_set \
-  --train_dataset_dir dataset/all_100_processed_v3
+  --train_dataset_dir dataset/train_set
 ```
 
 * `--train_dataset_dir` must point at the processed training set (the released one, or your own). Test characters have no pose statistics of their own, so their `std` is set to the scalar standard deviation of the training set, read from its `cond.npy`.
