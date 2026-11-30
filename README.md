@@ -37,7 +37,8 @@ The checkpoint and the two processed test sets, `test_seen_species.zip` (3.5 GB)
 
 ```shell
 pip install -U huggingface_hub
-hf download chl9797/vips --local-dir . --include "save/*" "dataset/test_*.zip"
+hf download chl9797/vips --local-dir . --include "save/*"
+hf download chl9797/vips --local-dir . --include "dataset/test_*.zip"
 unzip -q dataset/test_seen_species.zip -d dataset
 unzip -q dataset/test_unseen_species.zip -d dataset
 ```
@@ -60,7 +61,7 @@ dataset/
     glbs/
 ```
 
-Both sets are test sets. Neither contains characters used in training: `test_seen_species` holds new individuals of species the model was trained on, and `test_unseen_species` holds individuals of species the model never saw. The raw, unprocessed data behind them (reference image, SAM 3D mesh and RigAnything rig of every character) and the processed training set are in the [ViPS dataset on Hugging Face](https://huggingface.co/datasets/chl9797/vips-4d-motion); neither is needed for inference.
+Both sets are test sets. Neither contains characters used in training: `test_seen_species` holds new individuals of species the model was trained on, and `test_unseen_species` holds individuals of species the model never saw. The raw, unprocessed data behind them (reference image, SAM 3D mesh and RigAnything rig of every character) is in the [ViPS dataset on Hugging Face](https://huggingface.co/datasets/chl9797/vips-4d-motion), and the processed training set is `train_set.zip` in the [model repo](https://huggingface.co/chl9797/vips); neither is needed for inference.
 
 `args.json` must sit next to the checkpoint: the sampling scripts read the model and diffusion hyper-parameters from it.
 
