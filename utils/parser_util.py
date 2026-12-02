@@ -85,13 +85,7 @@ def add_model_options(parser):
                        help="The probability of masking the condition during training."
                             " For classifier-free guidance learning.")
     group.add_argument("--lambda_simple", default=0.0, type=float, help="Simple L2 loss over the motion.")
-    group.add_argument("--lambda_fs", default=0.0, type=float, help="Foot contact loss.")
-    group.add_argument("--lambda_geo", default=0.0, type=float, help="Geodesic loss.")
-    group.add_argument("--lambda_lbs", default=0.0, type=float, help="Linear blend skinning loss.")
-    group.add_argument("--lambda_lbs_2d", default=0.0, type=float, help="Linear blend skinning loss (2D).")
-    group.add_argument("--lambda_lbs_2d_vis", default=0.0, type=float, help="Linear blend skinning loss (2D) with visibility.")
     group.add_argument("--lambda_reg", default=0.0, type=float, help="Skeleton regularization loss.")
-    group.add_argument("--lambda_bone_rot", default=0.0, type=float, help="Bone rotation loss.")
     group.add_argument("--t5_name", default='t5-base', choices=["t5-small", "t5-base", "t5-large", "t5-3b", "t5-11b",
               "google/flan-t5-small", "google/flan-t5-base", "google/flan-t5-large",
               "google/flan-t5-xl", "google/flan-t5-xxl"], type=str,

@@ -13,12 +13,9 @@ import torch
 import torch as th
 from copy import deepcopy
 from diffusion.nn import mean_flat, sum_flat
-from diffusion.losses import normal_kl, discretized_gaussian_log_likelihood, geodesic_distance
-from utils.rotation_conversions import rotation_6d_to_matrix_safe
+from diffusion.losses import normal_kl, discretized_gaussian_log_likelihood
 from utils.skinning_util import frame_based_lbs_batched_masked
 from data_loaders.truebones.truebones_utils.motion_process import convert_ric_to_xyz_torch
-from renderer.vis_utils import compute_camera_matrices
-from renderer.nvdiffrast import transform_points_3d_to_2d
 
 def get_named_beta_schedule(schedule_name, num_diffusion_timesteps, scale_betas=1.):
     """
@@ -118,6 +115,12 @@ class GaussianDiffusion:
     :param rescale_timesteps: if True, pass floating point timesteps into the
                               model so that they are always scaled like in the
                               original paper (0 to 1000).
+    :param lambda_simple: weight of the masked L2 denoising loss on x_0.
+    :param lambda_reg: weight of the bone-length regularisation loss
+                       (joint_length_loss) against the rest pose.
+
+    lbs_3d_interp_loss and joint_length_loss are also called directly by the
+    sampling script and by the per-video pose optimisation in the data pipeline.
     """
 
     def __init__(
@@ -129,26 +132,14 @@ class GaussianDiffusion:
         loss_type,
         rescale_timesteps=False,
         lambda_simple=0.,
-        lambda_fs=0.,
-        lambda_geo=0.,
-        lambda_lbs=0.,
-        lambda_lbs_2d=0.,
-        lambda_lbs_2d_vis=0.,
         lambda_reg=0.,
-        lambda_bone_rot=0.,
     ):
         self.model_mean_type = model_mean_type
         self.model_var_type = model_var_type
         self.loss_type = loss_type
         self.rescale_timesteps = rescale_timesteps
         self.lambda_simple = lambda_simple
-        self.lambda_fs = lambda_fs
-        self.lambda_geo = lambda_geo
-        self.lambda_lbs = lambda_lbs
-        self.lambda_lbs_2d = lambda_lbs_2d
-        self.lambda_lbs_2d_vis = lambda_lbs_2d_vis
         self.lambda_reg = lambda_reg
-        self.lambda_bone_rot = lambda_bone_rot
 
         # Use float64 for accuracy.
         betas = np.array(betas, dtype=np.float64)
@@ -191,15 +182,6 @@ class GaussianDiffusion:
 
         self.l2_loss = lambda a, b: (a - b) ** 2  # th.nn.MSELoss(reduction='none')  # must be None for handling mask later on.
 
-        # load the cameras
-        cam_locs, proj_mat_list, cam2world_list = compute_camera_matrices(
-            n_step=8, radius=3.0,
-            aspect_ratio=1280 / 720,
-            origin=torch.tensor([0.0, 0.5, 0.5], device="cpu"),
-        )
-        self.proj_mat_list = torch.stack(proj_mat_list, dim=0).to(torch.float32)  # (n_step, 4, 4)
-        self.cam2world_list = torch.stack(cam2world_list, dim=0).to(torch.float32)  # (n_step, 4, 4)
-
     def spatial_weighted_masked_l2(self, a, b, mask, weights):
         # assuming a.shape == b.shape == bs, J, Jdim, seqlen
         # assuming mask.shape == bs, 1, 1, max_joints
@@ -221,41 +203,6 @@ class GaussianDiffusion:
         non_zero_elements = lengths * n_joints * a.size(2)
         mse_loss_val = loss / non_zero_elements
         return mse_loss_val
-
-    def geodesic_loss(self, a, b, temp_mask, spat_mask, lengths, n_joints):
-        # assuming a.shape == b.shape == bs, J, Jdim, seqlen
-        # assuming temp_mask.shape == bs, 1, 1, seqlen
-        # assuming spat_mask.shape == bs, 1, 1, max_joints
-        rots_target = rotation_6d_to_matrix_safe(a.permute(0, 3, 1, 2)[..., 3:9])
-        rots_pred = rotation_6d_to_matrix_safe(b.permute(0, 3, 1, 2)[..., 3:9])
-        loss = geodesic_distance(rots_pred, rots_target).permute(0, 2, 3, 1)
-        temp_masked_loss = loss * temp_mask.float()
-        spat_temp_masked_loss = (temp_masked_loss * spat_mask.float().transpose(1,3))
-        loss = sum_flat(spat_temp_masked_loss)  # gives \sigma_euclidean over unmasked elements
-        non_zero_elements = lengths * n_joints
-        loss_val = loss / non_zero_elements
-        return loss_val
-
-    def foot_sliding_loss(self, a, b, temp_mask, relative=True):
-        # assuming a.shape == b.shape == bs, J, Jdim, seqlen
-        # assuming temp_mask.shape == bs, 1, 1, seqlen
-        # assuming spat_mask.shape == bs, 1, 1, max_joints
-
-        # gt foot contact. Multiplied by temporal mask to zero out the last frame fc. Spatial mask is not needed since irrelevant joints fc is already zero
-        fc = a[..., 12, :-1] * temp_mask[..., 0, 1:] != 0   # (bs, J, seqlen-1)
-
-        # compute root relative velocity from ric positions
-        vel_tgt = (a[..., :3, 1:] - a[..., :3, :-1]) # (bs, J, 3, seqlen-1)
-        vel_pred = (b[..., :3, 1:] - b[..., :3, :-1]) # (bs, J, 3, seqlen-1)
-        if relative:
-            loss_term = self.l2_loss(vel_tgt, vel_pred).sum(dim=-2).sqrt() * fc
-        else:
-            loss_term = (vel_pred**2).sum(dim=-2).sqrt() * fc
-
-        loss = sum_flat(loss_term)  # gives \sigma_euclidean over unmasked elements
-        non_zero_elements = 1 + torch.count_nonzero(fc, dim = (-1, -2)) # +1 to rement division by zero
-        loss_val = loss / non_zero_elements
-        return loss_val
 
     def joint_length_loss(self, pred_motion, spat_mask, parents, rest_motion, use_raw_xyz=False):
         """
@@ -335,61 +282,6 @@ class GaussianDiffusion:
 
         return loss_val
 
-    def bone_rotation_loss(self, pred_motion, target_motion, spat_mask, parents, use_raw_xyz=False):
-        """
-        Bone rotation loss.
-        Penalizes the angular deviation (in radians) of each bone's direction
-        (child - parent) between the predicted and target poses via arccos.
-
-        Args:
-            pred_motion:   (B, J, 3, 1) predicted joint positions (or (B, J, 3) if use_raw_xyz)
-            target_motion: (B, J, 3, 1) target joint positions    (or (B, J, 3) if use_raw_xyz)
-            spat_mask:     (B, 1, 1, J) joint validity mask
-            parents:       (J,) or (B, J) parent indices; -1 marks root
-            use_raw_xyz:   if False, will call convert_ric_to_xyz_torch
-        """
-        if not use_raw_xyz:
-            pred_ric = pred_motion.squeeze(-1).unsqueeze(1)   # (B, 1, J, 3)
-            tgt_ric  = target_motion.squeeze(-1).unsqueeze(1) # (B, 1, J, 3)
-            pred_xyz = convert_ric_to_xyz_torch(pred_ric)[:, 0]  # (B, J, 3)
-            tgt_xyz  = convert_ric_to_xyz_torch(tgt_ric)[:, 0]   # (B, J, 3)
-        else:
-            pred_xyz = pred_motion
-            tgt_xyz  = target_motion
-
-        B, J, _ = pred_xyz.shape
-
-        spat_mask_flat = spat_mask.squeeze(1).squeeze(1).bool()  # (B, J)
-
-        if parents.dim() == 1:
-            parents = parents.unsqueeze(0).expand(B, -1)  # (B, J)
-
-        valid_parent_mask = parents >= 0
-        parents_safe = torch.clamp(parents, min=0)
-
-        parent_pos_pred = torch.gather(pred_xyz, 1, parents_safe[..., None].expand(-1, -1, 3))
-        parent_pos_tgt  = torch.gather(tgt_xyz,  1, parents_safe[..., None].expand(-1, -1, 3))
-
-        parent_pos_pred[~valid_parent_mask] = 0.0
-        parent_pos_tgt[~valid_parent_mask]  = 0.0
-
-        bone_vec_pred = pred_xyz - parent_pos_pred  # (B, J, 3)
-        bone_vec_tgt  = tgt_xyz  - parent_pos_tgt   # (B, J, 3)
-
-        # Normalize to unit vectors (bone directions)
-        bone_dir_pred = torch.nn.functional.normalize(bone_vec_pred, dim=-1, eps=1e-8)
-        bone_dir_tgt  = torch.nn.functional.normalize(bone_vec_tgt,  dim=-1, eps=1e-8)
-
-        # Angular distance in radians via arccos, range [0, pi]
-        cos_sim    = (bone_dir_pred * bone_dir_tgt).sum(dim=-1).clamp(-1.0 + 1e-6, 1.0 - 1e-6)  # (B, J)
-        angle_diff = torch.acos(cos_sim)
-
-        mask = spat_mask_flat & valid_parent_mask
-        angle_diff = angle_diff * mask.float()
-
-        loss_val = angle_diff.sum() / (mask.float().sum() + 1e-8)
-        return loss_val
-
     def lbs_3d_interp_loss(self, pred_motion, spat_mask,
                             vertices, skinning_weights, parents,
                             tpos_first_frame,
@@ -446,184 +338,6 @@ class GaussianDiffusion:
                 'tpose_joints': tpose_xyz_full,
                 'deformed_joints': pose_xyz_full,
                 'candidates': candidates.detach(),
-            }
-
-        return mse_loss_val
-
-    def lbs_2d_interp_loss(self, pred_motion, spat_mask,
-                            vertices, skinning_weights, parents,
-                            tpos_first_frame,
-                            vertices_target, vertices_mask, vertex_area_weights,
-                            n_vertices, faces,
-                            return_skinning_results=False,
-                            use_raw_xyz=False,
-                            vertices_tpose=None,
-                            tpose_xyz_full=None,
-                            ):
-        # assuming pred_motion.shape == bs, J, Jdim, 1
-        # assuming spat_mask.shape == bs, 1, 1, max_joints
-        assert pred_motion.shape[-1] == 1 or pred_motion.dim() == 3, "temporal dimension must be 1"
-
-        if not use_raw_xyz:
-            tpose_xyz_full = convert_ric_to_xyz_torch(tpos_first_frame.permute(0, 3, 1, 2))       # (B,T,J_full,3)
-            pose_xyz_full = convert_ric_to_xyz_torch(pred_motion.permute(0, 3, 1, 2))             # (B,T,J_full,3)
-        else:
-            tpose_xyz_full = tpose_xyz_full.unsqueeze(1)  # (B, 1, J_full, 3)
-            pose_xyz_full = pred_motion.unsqueeze(1)  # (B, 1, J_full, 3)
-
-        # remove the temporal dim
-        tpose_xyz_full = tpose_xyz_full[:,0]  # (B,J_full,3)
-        pose_xyz_full = pose_xyz_full[:,0]  # (B,J_full,3)
-
-        spat_mask_flat = spat_mask.squeeze(1).squeeze(1).bool()   # (B, J)
-        # Use only valid joints in transform computation
-        tpose_xyz_full = tpose_xyz_full.masked_fill(~spat_mask_flat.unsqueeze(-1), 0.0)
-        pose_xyz_full = pose_xyz_full.masked_fill(~spat_mask_flat.unsqueeze(-1), 0.0)
-
-        vertices_pred = frame_based_lbs_batched_masked(
-            vertices_rest=vertices,               # (B, V_max, 3)
-            joints_rest=tpose_xyz_full,                 # (B, J_full, 3)
-            joints_deformed=pose_xyz_full,              # (B, J_full, 3)
-            joints_mask=spat_mask_flat,                  # (B, J_full)
-            parents=parents,                            # (B, J_full)
-            skinning_weights=skinning_weights,          # (B, V_max, J_skin)
-            vertices_mask=vertices_mask.squeeze(1).squeeze(1),                     # (B, V_max)
-        )
-
-        vertex_area_weights = vertex_area_weights.unsqueeze(1).unsqueeze(1)  # (B, 1, 1, V)
-
-        vertices_target = vertices_target.squeeze()                 # (B, V, 3)
-
-        # randomly pick B camera views and project the vertices to 2D
-        camera_view_index = torch.randint(0, self.proj_mat_list.shape[0], (vertices_target.shape[0],), device='cpu').long()  # (B,)
-        proj_mat = self.proj_mat_list[camera_view_index].to(vertices_target.device)        # (B, 4, 4)
-        cam2world = self.cam2world_list[camera_view_index].to(vertices_target.device)      # (B, 4, 4)
-
-        vertices_target_2d, vertices_target_vis_mask = transform_points_3d_to_2d(
-            vertices_target, cam2world, proj_mat, img_width=1280, img_height=720, device=vertices_target.device,
-            return_mask=True, enforce_ndc_bounds=True)  # (B, V, 2)
-        vertices_pred_2d, vertices_pred_vis_mask = transform_points_3d_to_2d(
-            vertices_pred, cam2world, proj_mat, img_width=1280, img_height=720, device=vertices_pred.device,
-            return_mask=True, enforce_ndc_bounds=True)  # (B, V, 2)
-
-        vertices_target_2d = vertices_target_2d.unsqueeze(-1)  # (B, V, 2, 1)
-        vertices_pred_2d = vertices_pred_2d.unsqueeze(-1)      # (B, V, 2, 1)
-
-        # normalize the 2d points in the image space by the min of width and height
-        vertices_target_2d = vertices_target_2d / 720.0
-        vertices_pred_2d = vertices_pred_2d / 720.0
-
-        assert torch.isfinite(vertices_pred).all(), "Non-finite vertices_pred before projection"
-        assert torch.isfinite(vertices_target).all(), "Non-finite vertices_target before projection"
-        assert torch.isfinite(vertices_pred_2d).all(), "Non-finite vertices_pred_2d"
-        assert torch.isfinite(vertices_target_2d).all(), "Non-finite vertices_target_2d"
-
-        # compute the 2D loss
-        mse_loss_val = self.spatial_weighted_masked_l2(vertices_pred_2d, vertices_target_2d, vertices_mask, vertex_area_weights)
-
-        if return_skinning_results:
-            return mse_loss_val, {
-                'vertices_pred': vertices_pred,
-                'vertices_target': vertices_target,
-                'vertices_tpose': vertices,
-                'skinning_weights': skinning_weights,
-            }
-
-        return mse_loss_val
-
-    def lbs_2d_vis_interp_loss(self, pred_motion, spat_mask,
-                                vertices, skinning_weights, parents,
-                                tpos_first_frame,
-                                vertices_target, vertices_mask, vertex_area_weights,
-                                n_vertices, faces,
-                                return_skinning_results=False,
-                                use_raw_xyz=False,
-                                vertices_tpose=None,
-                                tpose_xyz_full=None,
-                                ):
-        # assuming pred_motion.shape == bs, J, Jdim, 1
-        # assuming spat_mask.shape == bs, 1, 1, max_joints
-        assert pred_motion.shape[-1] == 1 or pred_motion.dim() == 3, "temporal dimension must be 1"
-
-        if not use_raw_xyz:
-            tpose_xyz_full = convert_ric_to_xyz_torch(tpos_first_frame.permute(0, 3, 1, 2))       # (B,T,J_full,3)
-            pose_xyz_full = convert_ric_to_xyz_torch(pred_motion.permute(0, 3, 1, 2))             # (B,T,J_full,3)
-        else:
-            tpose_xyz_full = tpose_xyz_full.unsqueeze(1)  # (B, 1, J_full, 3)
-            pose_xyz_full = pred_motion.unsqueeze(1)  # (B, 1, J_full, 3)
-
-        # remove the temporal dim
-        tpose_xyz_full = tpose_xyz_full[:,0]  # (B,J_full,3)
-        pose_xyz_full = pose_xyz_full[:,0]  # (B,J_full,3)
-
-        spat_mask_flat = spat_mask.squeeze(1).squeeze(1).bool()   # (B, J)
-        # Use only valid joints in transform computation
-        tpose_xyz_full = tpose_xyz_full.masked_fill(~spat_mask_flat.unsqueeze(-1), 0.0)
-        pose_xyz_full = pose_xyz_full.masked_fill(~spat_mask_flat.unsqueeze(-1), 0.0)
-
-        vertices_pred = frame_based_lbs_batched_masked(
-            vertices_rest=vertices,               # (B, V_max, 3)
-            joints_rest=tpose_xyz_full,                 # (B, J_full, 3)
-            joints_deformed=pose_xyz_full,              # (B, J_full, 3)
-            joints_mask=spat_mask_flat,                  # (B, J_full)
-            parents=parents,                            # (B, J_full)
-            skinning_weights=skinning_weights,          # (B, V_max, J_skin)
-            vertices_mask=vertices_mask.squeeze(1).squeeze(1),                     # (B, V_max)
-        )
-
-        vertex_area_weights = vertex_area_weights.unsqueeze(1).unsqueeze(1)  # (B, 1, 1, V)
-
-        vertices_target = vertices_target.squeeze()                 # (B, V, 3)
-
-        # randomly pick B camera views and project the vertices to 2D
-        camera_view_index = torch.randint(0, self.proj_mat_list.shape[0], (vertices_target.shape[0],), device='cpu').long()  # (B,)
-        proj_mat = self.proj_mat_list[camera_view_index].to(vertices_target.device)        # (B, 4, 4)
-        cam2world = self.cam2world_list[camera_view_index].to(vertices_target.device)      # (B, 4, 4)
-
-        vertices_target_2d, vertices_target_vis_mask = transform_points_3d_to_2d(
-            vertices_target, cam2world, proj_mat, img_width=1280, img_height=720, device=vertices_target.device,
-            return_mask=True, enforce_ndc_bounds=True)  # (B, V, 2)
-        vertices_pred_2d, vertices_pred_vis_mask = transform_points_3d_to_2d(
-            vertices_pred, cam2world, proj_mat, img_width=1280, img_height=720, device=vertices_pred.device,
-            return_mask=True, enforce_ndc_bounds=True)  # (B, V, 2)
-
-        vertices_target_2d = vertices_target_2d.unsqueeze(-1)  # (B, V, 2, 1)
-        vertices_pred_2d = vertices_pred_2d.unsqueeze(-1)      # (B, V, 2, 1)
-
-        # normalize the 2d points in the image space by the min of width and height
-        vertices_target_2d = vertices_target_2d / 720.0
-        vertices_pred_2d = vertices_pred_2d / 720.0
-
-        assert torch.isfinite(vertices_pred).all(), "Non-finite vertices_pred before projection"
-        assert torch.isfinite(vertices_target).all(), "Non-finite vertices_target before projection"
-        assert torch.isfinite(vertices_pred_2d).all(), "Non-finite vertices_pred_2d"
-        assert torch.isfinite(vertices_target_2d).all(), "Non-finite vertices_target_2d"
-
-        vertices_mask = vertices_mask.bool()
-        vertices_target_vis_mask = vertices_target_vis_mask.bool()
-        vertices_pred_vis_mask = vertices_pred_vis_mask.bool()
-
-        vertices_target_vis_mask = vertices_target_vis_mask.unsqueeze(1).unsqueeze(1)  # (B, 1, 1, V)
-        vertices_pred_vis_mask = vertices_pred_vis_mask.unsqueeze(1).unsqueeze(1)      # (B, 1, 1, V)
-        vertices_mask = vertices_mask & vertices_target_vis_mask & vertices_pred_vis_mask  # (B, 1, 1, V)
-
-        assert torch.isfinite(vertices_target_2d).all(), "NaN in target 2D"
-        assert torch.isfinite(vertices_pred_2d).all(), "NaN in pred 2D"
-        assert torch.isfinite(vertices_mask.float()).all(), "NaN in mask"
-
-        if not vertices_mask.any():
-            print("Warning: all vertices masked out.")
-            return torch.tensor(0.0, device=vertices_pred.device, requires_grad=True)
-
-        # compute the 2D loss
-        mse_loss_val = self.spatial_weighted_masked_l2(vertices_pred_2d, vertices_target_2d, vertices_mask, vertex_area_weights)
-
-        if return_skinning_results:
-            return mse_loss_val, {
-                'vertices_pred': vertices_pred,
-                'vertices_target': vertices_target,
-                'vertices_tpose': vertices,
-                'skinning_weights': skinning_weights,
             }
 
         return mse_loss_val
@@ -1585,15 +1299,7 @@ class GaussianDiffusion:
         joints_mask = model_kwargs['y']['joints_mask'][:, :, :, 1, 1:]
         mean = model_kwargs['y']['mean'][..., None]
         std = model_kwargs['y']['std'][..., None]
-
-        vertices = model_kwargs['y']['vertices']
-        faces = model_kwargs['y']['faces']
-        skinning_weights = model_kwargs['y']['skinning_weights']
         parents = model_kwargs['y']['parents']
-        vertices_target = model_kwargs['y']['vertices_target']
-        vertex_area_weights = model_kwargs['y']['vertex_area_weights']
-        vertices_mask = model_kwargs['y']['vertices_mask']
-        n_vertices = model_kwargs['y']['n_vertices']
         tpos_first_frame = model_kwargs['y']['tpos_first_frame'].unsqueeze(-1)
 
         if noise is None:
@@ -1652,29 +1358,9 @@ class GaussianDiffusion:
             if self.lambda_simple > 0.:
                 terms["loss"] = terms["loss"] + self.lambda_simple * terms["l_simple"]
 
-            # denormalize before applying loss terms
-            target = (target * std) + mean
+            # denormalize before applying the skeleton regularisation
             model_output = (model_output * std) + mean
             tpos_first_frame = (tpos_first_frame * std) + mean
-
-            if self.lambda_geo > 0.:
-                terms["geodesic_loss"] = self.geodesic_loss(target, model_output, mask, joints_mask, lengths, n_joints)
-                terms["loss"] = terms["loss"] + self.lambda_geo * terms["geodesic_loss"]
-            if self.lambda_fs > 0.:
-                terms["foot_sliding_loss"] = self.foot_sliding_loss(target, model_output, mask, relative=True)
-                terms["loss"] = terms["loss"] + self.lambda_fs * terms["foot_sliding_loss"]
-
-            if self.lambda_lbs > 0.:
-                terms["lbs_loss"] = self.lbs_3d_interp_loss(
-                    model_output,
-                    joints_mask,
-                    vertices, skinning_weights,
-                    parents,
-                    tpos_first_frame,
-                    vertices_target, vertices_mask, vertex_area_weights,
-                    n_vertices, faces,
-                )
-                terms["loss"] = terms["loss"] + self.lambda_lbs * terms["lbs_loss"]
 
             if self.lambda_reg > 0.:
                 terms["reg_loss"] = self.joint_length_loss(
@@ -1684,39 +1370,6 @@ class GaussianDiffusion:
                     tpos_first_frame,
                 )
                 terms["loss"] = terms["loss"] + self.lambda_reg * terms["reg_loss"]
-
-            if self.lambda_bone_rot > 0.:
-                terms["bone_rot_loss"] = self.bone_rotation_loss(
-                    model_output,
-                    target,
-                    joints_mask,
-                    parents,
-                )
-                terms["loss"] = terms["loss"] + self.lambda_bone_rot * terms["bone_rot_loss"]
-
-            if self.lambda_lbs_2d > 0.:
-                terms["lbs_2d_loss"] = self.lbs_2d_interp_loss(
-                    model_output,
-                    joints_mask,
-                    vertices, skinning_weights,
-                    parents,
-                    tpos_first_frame,
-                    vertices_target, vertices_mask, vertex_area_weights,
-                    n_vertices, faces
-                )
-                terms["loss"] = terms["loss"] + self.lambda_lbs_2d * terms["lbs_2d_loss"]
-
-            if self.lambda_lbs_2d_vis > 0.:
-                terms["lbs_2d_vis_loss"] = self.lbs_2d_vis_interp_loss(
-                    model_output,
-                    joints_mask,
-                    vertices, skinning_weights,
-                    parents,
-                    tpos_first_frame,
-                    vertices_target, vertices_mask, vertex_area_weights,
-                    n_vertices, faces
-                )
-                terms["loss"] = terms["loss"] + self.lambda_lbs_2d_vis * terms["lbs_2d_vis_loss"]
 
         else:
             raise NotImplementedError(self.loss_type)

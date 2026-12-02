@@ -75,11 +75,5 @@ def create_gaussian_diffusion(args):
         loss_type=loss_type,
         rescale_timesteps=rescale_timesteps,
         lambda_simple=args.lambda_simple,
-        lambda_fs=args.lambda_fs,
-        lambda_geo=args.lambda_geo,
-        lambda_lbs=args.lambda_lbs,
-        lambda_lbs_2d=args.lambda_lbs_2d,
-        lambda_lbs_2d_vis=args.lambda_lbs_2d_vis,
         lambda_reg=args.lambda_reg,
-        lambda_bone_rot=args.lambda_bone_rot,
     )

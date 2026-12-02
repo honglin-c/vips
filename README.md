@@ -214,7 +214,7 @@ python -m train.train_vips \
 Checkpoints are written to `save/<model_prefix>_dataset_truebones_bs_<batch_size>_latentdim_<latent_dim>/model<step>.pt`.
 
 * All options are defined in `utils/parser_util.py`.
-* `--lambda_simple` weights the diffusion denoising loss, `--lambda_reg` the skeleton regularisation loss. `--lambda_lbs` and `--lambda_bone_rot` add a skinned-vertex loss and a bone-rotation loss.
+* `--lambda_simple` weights the diffusion denoising loss, `--lambda_reg` the skeleton regularisation loss.
 * `--gen_during_training` samples poses for every saved checkpoint so training can be monitored visually; it slows training down.
 * `--resume_checkpoint <path/to/model.pt>` resumes from a checkpoint, and `--overwrite` allows reusing an existing save directory.
 * `--balanced` activates the balancing sampler that samples all characters equally often.

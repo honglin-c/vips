@@ -104,6 +104,10 @@ class TrainLoop:
 
     def _load_optimizer_state(self, resume_checkpoint=None):
         opt_checkpoint = self.find_resume_opt_checkpoint(resume_checkpoint)
+        if opt_checkpoint is None:
+            print('no optimizer checkpoint (opt<step>.pt) found next to the model checkpoint; '
+                  'starting from a fresh optimizer state.')
+            return
         print('loading optimizer state from', opt_checkpoint)
         if bf.exists(opt_checkpoint):
             logger.log(f"loading optimizer state from checkpoint: {opt_checkpoint}")
