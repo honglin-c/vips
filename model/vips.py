@@ -56,8 +56,8 @@ class ViPS(nn.Module):
                                                             activation=self.activation)
         self.seqTransDecoder = GraphMotionDecoder(seqTransDecoderLayer,
                                                         num_layers=self.num_layers, value_emb=self.value_emb)
-            
-        
+
+
         self.output_process = OutputProcess(self.feature_len, self.root_input_feats, self.max_joints, self.latent_dim)
 
     def forward(self, x, timesteps, get_layer_activation=-1, y=None):
@@ -65,11 +65,11 @@ class ViPS(nn.Module):
         x: [batch_size, njoints, nfeats, max_frames], denoted x_t in the paper
         timesteps: [batch_size] (int)
         """
-        
+
         joints_mask = y['joints_mask'].to(x.device)
         temp_mask = y['mask'].to(x.device)
         tpos_first_frame = y['tpos_first_frame'].to(x.device).unsqueeze(0)
-        
+
         bs, njoints, nfeats, nframes = x.shape
         timesteps_emb = create_sin_embedding(timesteps.view(1, -1, 1), self.latent_dim)[0]
         x = self.input_process(x, tpos_first_frame, y['joints_names_embs'], y['crop_start_ind']) # applies linear layer on each frame to convert it to latent dim
@@ -78,7 +78,7 @@ class ViPS(nn.Module):
         temporal_mask = 1.0 - temp_mask.repeat(1, njoints, self.num_heads, 1, 1).reshape(-1, nframes + 1, nframes + 1).float()
         spatial_mask[spatial_mask == 1.0] = -1e9
         temporal_mask[temporal_mask == 1.0] = -1e9
-        
+
         output = self.seqTransDecoder(tgt=x, timesteps_embs=timesteps_emb, memory=None, spatial_mask=spatial_mask, temporal_mask = temporal_mask, y=y, get_layer_activation=get_layer_activation)
         if get_layer_activation > -1 and get_layer_activation < self.num_layers:
             activations = output[1]
@@ -88,13 +88,6 @@ class ViPS(nn.Module):
             return output, activations
         return output
 
-
-    def _apply(self, fn):
-        super()._apply(fn)
-
-
-    def train(self, *args, **kwargs):
-        super().train(*args, **kwargs)
 
 # in the case of GMDM, the input process is as follows: 
 # embed each joint of each frame of each motion in batch by the same MLP, separately ! 

@@ -1,8 +1,6 @@
 import torch
 import numpy as np
 
-import torch
-
 def lengths_to_mask(lengths, max_len):
     """
     Returns (B, max_len) mask where each row has True for valid time steps.
@@ -71,13 +69,13 @@ def truebones_collate(batch):
         jointsnumbatch = [b['n_joints'] for b in notnone_batches]
     else:
         jointsnumbatch = [22 for b in notnone_batches] #smpl n_joints 
-        
+
     if 'temporal_mask' in notnone_batches[0]:
         temporalmasksbatch = [b['temporal_mask'] for b in notnone_batches]
     if 'crop_start_ind' in notnone_batches[0]:
         cropstartindbatch = [b['crop_start_ind'] for b in notnone_batches]
         cropstartindTensor = torch.as_tensor(cropstartindbatch)
-    
+
     databatchTensor = collate_tensors(databatch)
     tposfirstframebatchTensor = collate_tensors(tposfirstframebatch)
     meanbatchTensor = collate_tensors(meanbatch)
@@ -92,11 +90,11 @@ def truebones_collate(batch):
 
     motion = databatchTensor
     cond = {'y': {'mask': maskbatchTensor, 'lengths': lenbatchTensor, 'lengths_mask': lengthsmaskbatchTensor, 'tpos_first_frame': tposfirstframebatchTensor, 'crop_start_ind': cropstartindTensor, 'mean': meanbatchTensor, 'std':stdbatchTensor}}
-    
+
     if 'object_type' in notnone_batches[0]:
         objecttypebatch = [b['object_type'] for b in notnone_batches]
         cond['y'].update({'object_type': objecttypebatch})
-    
+
     if 'parents' in notnone_batches[0]:
         parentsbatch = [b['parents'] for b in notnone_batches]
         parentsbatch = [torch.from_numpy(p) if isinstance(p, np.ndarray) else p for p in parentsbatch]
@@ -107,7 +105,7 @@ def truebones_collate(batch):
         jointsnamesembsbatch = [b['joints_names_embs'] for b in notnone_batches]
         jointsnamesembsbatchTensor = collate_tensors(jointsnamesembsbatch)
         cond['y'].update({'joints_names_embs': jointsnamesembsbatchTensor})
-        
+
     if 'joints_relations' in notnone_batches[0]:
         jointsrelationsbatch = [b['joints_relations'] for b in notnone_batches]
 
@@ -143,19 +141,19 @@ def truebones_collate(batch):
         bonetransformsbatch = [b['tpos_joints_transforms'] for b in notnone_batches]
         bonetransformsbatchTensor = collate_tensors(bonetransformsbatch)
         cond['y'].update({'tpos_joints_transforms': bonetransformsbatchTensor})
-        
+
     if 'skinning_joints_indices' in notnone_batches[0]:
         skinningjointsindicesbatch = [b['skinning_joints_indices'] for b in notnone_batches]
         skinningjointsindicesbatchTensor = collate_tensors(skinningjointsindicesbatch)
         cond['y'].update({'skinning_joints_indices': skinningjointsindicesbatchTensor})
-        
+
     if 'n_skinning_joints' in notnone_batches[0]:
         nskinningjointsbatch = [b['n_skinning_joints'] for b in notnone_batches]
         nskinningjointsbatchTensor = torch.as_tensor(nskinningjointsbatch)
         skinningjointsmaskbatchTensor = lengths_to_mask(nskinningjointsbatchTensor, skinningjointsindicesbatchTensor.shape[1]).unsqueeze(1).unsqueeze(1) # unqueeze for broadcasting
         cond['y'].update({'n_skinning_joints': nskinningjointsbatchTensor})
         cond['y'].update({'skinning_joints_mask': skinningjointsmaskbatchTensor})
-       
+
     if 'vertices_target' in notnone_batches[0]:
         vertices_target_batch = [b['vertices_target'] for b in notnone_batches]
         vertices_target_batchTensor = collate_tensors(vertices_target_batch)
@@ -165,7 +163,7 @@ def truebones_collate(batch):
         vertex_area_weights_batch = [b['vertex_area_weights'] for b in notnone_batches]
         vertex_area_weights_batchTensor = collate_tensors(vertex_area_weights_batch)
         cond['y'].update({'vertex_area_weights': vertex_area_weights_batchTensor})
-        
+
     if 'target_joints_transforms' in notnone_batches[0]:
         target_joints_transforms_batch = [b['target_joints_transforms'] for b in notnone_batches]
         target_joints_transforms_batchTensor = collate_tensors(target_joints_transforms_batch)
@@ -203,7 +201,7 @@ def truebones_batch_collate(batch):
         object_type = b[7]
         parents = torch.zeros((max_joints,), dtype=torch.long) -2 # -1 for root, -2 for padding
         parents[:n_joints] = torch.tensor(b[2], dtype=torch.long)
-        
+
         if len(b) > 9: # has vertices
             vertices = torch.tensor(b[9]).float()
             faces = torch.tensor(b[10]).to(torch.int32)
@@ -258,7 +256,7 @@ def truebones_batch_collate(batch):
                 'mean': mean,
                 'std': std,
             }
-            
+
         adapted_batch.append(item)
 
     return truebones_collate(adapted_batch)

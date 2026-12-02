@@ -11,12 +11,7 @@
 #
 # NOTE: Python 3.8 compatible (no `|` unions).
 
-from collections import defaultdict
-from typing import Dict, List, Tuple, Optional
-
 import numpy as np
-import torch
-from torch.utils.data import WeightedRandomSampler
 
 
 # ============================================================
@@ -51,80 +46,6 @@ def bone_length_weights_from_rest(
         wj = wj / (wj.mean() + eps)
 
     return wj
-
-
-def pose_distance_bone_weighted(
-    poses_a: np.ndarray,
-    poses_b: np.ndarray,
-    wj: np.ndarray,
-    *,
-    reduction: str = "l2",
-    eps: float = 1e-12,
-) -> np.ndarray:
-    poses_a = np.asarray(poses_a, dtype=np.float64)
-    poses_b = np.asarray(poses_b, dtype=np.float64)
-    wj = np.asarray(wj, dtype=np.float64)
-
-    if poses_a.ndim == 2:
-        poses_a = poses_a[None, ...]
-    if poses_b.ndim == 2:
-        poses_b = poses_b[None, ...]
-    assert poses_a.shape == poses_b.shape, f"Shape mismatch: {poses_a.shape} vs {poses_b.shape}"
-    B, J, C = poses_a.shape
-    assert C >= 3, f"Expected last dim >=3, got {C}"
-    assert wj.shape[0] == max(0, J - 1), f"wj should be (J-1,), got {wj.shape} for J={J}"
-
-    if J < 2:
-        return np.zeros((B,), dtype=np.float64)
-
-    da = poses_a[:, 1:, :3]
-    db = poses_b[:, 1:, :3]
-    diff = da - db
-
-    sqrt_w = np.sqrt(np.maximum(wj, eps))[None, :, None]
-    diff_w = diff * sqrt_w
-
-    if reduction == "l2_sq":
-        dist = np.sum(diff_w * diff_w, axis=(1, 2))
-    elif reduction == "l2":
-        dist = np.sqrt(np.sum(diff_w * diff_w, axis=(1, 2)) + eps)
-    else:
-        raise ValueError(f"Unknown reduction={reduction}")
-
-    if dist.shape[0] == 1 and poses_a.shape[0] == 1:
-        return dist[0]
-    return dist
-
-
-def pairwise_sqdist_bone_weighted_torch(
-    X: torch.Tensor,
-    *,
-    wj: torch.Tensor,
-    chunk_size: int = 2048,
-    eps: float = 1e-12,
-) -> torch.Tensor:
-    assert X.ndim == 3 and X.shape[-1] >= 3, f"X should be (N,J,3+), got {tuple(X.shape)}"
-    N, J, _ = X.shape
-    assert wj.numel() == max(0, J - 1), f"wj should have J-1={J-1} elems, got {wj.numel()}"
-
-    if J < 2:
-        return torch.zeros((N, N), dtype=X.dtype, device=X.device)
-
-    sqrt_w = torch.sqrt(torch.clamp(wj, min=eps)).to(dtype=X.dtype, device=X.device)
-    feat = X[:, 1:, :3] * sqrt_w[None, :, None]
-    F = feat.reshape(N, -1)
-
-    x2 = (F * F).sum(dim=1, keepdim=True)
-    out = torch.empty((N, N), dtype=X.dtype, device=X.device)
-
-    for start in range(0, N, chunk_size):
-        end = min(N, start + chunk_size)
-        Fc = F[start:end]
-        c2 = (Fc * Fc).sum(dim=1, keepdim=True)
-        sq = c2 + x2.T - 2.0 * (Fc @ F.T)
-        out[start:end] = torch.clamp(sq, min=0.0)
-
-    return out
 
 
 def build_pose_features_bone_weighted(

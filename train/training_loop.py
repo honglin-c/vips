@@ -55,14 +55,14 @@ class TrainLoop:
             use_fp16=self.use_fp16,
             fp16_scale_growth=self.fp16_scale_growth,
         )
-        
+
 
         self.opt = AdamW(
             self.mp_trainer.master_params, lr=self.lr, weight_decay=self.weight_decay)
         self.lr_scheduler = torch.optim.lr_scheduler.StepLR(self.opt, 
                                                 step_size = 10000, 
                                                 gamma = 0.99)
-        
+
         if self.resume_step:
             self._load_optimizer_state(self.resume_checkpoint)
             # Model was resumed, either due to a restart or a checkpoint
@@ -74,7 +74,7 @@ class TrainLoop:
 
         self.schedule_sampler_type = 'uniform'
         self.schedule_sampler = create_named_schedule_sampler(self.schedule_sampler_type, diffusion)
-        
+
         self.eval_wrapper, self.eval_data, self.eval_gt_data = None, None, None
         self.use_ddp = False
         self.ddp_model = self.model
@@ -194,8 +194,8 @@ class TrainLoop:
         if hasattr(self.train_platform, "report_images"):
             self.train_platform.report_images(title="Pose", series="Predicted Pose", iteration=self.total_step(),
                                             local_path=all_sample_save_path)
-            
-    
+
+
     def total_step(self):
         total_step = self.step
         if self.resume_step:
@@ -208,7 +208,7 @@ class TrainLoop:
     def evaluate(self):
         if not self.args.eval_during_training:
             return
-        print(f'Evaluation during training no implemented')
+        print('Evaluation during training is not implemented')
 
 
     def run_step(self, batch, cond, epoch=-1):
@@ -295,7 +295,7 @@ class TrainLoop:
                     del_clip(state_dict_avg)
                     state_dict = {'model': state_dict, 'model_avg': state_dict_avg}
 
-                logger.log(f"saving model...")
+                logger.log("saving model...")
                 filename = self.ckpt_file_name()
                 with bf.BlobFile(bf.join(self.save_dir, filename), "wb") as f:
                     torch.save(state_dict, f)
@@ -315,14 +315,12 @@ class TrainLoop:
                     }
 
                 torch.save(opt_state, f)
-                
-    def find_resume_checkpoint(self) -> Optional[str]:
-        '''look for all file in save directory in the pattent of model{number}.pt
-            and return the one with the highest step number.
 
-        TODO: Implement this function (alredy existing in MDM), so that find model will call it in case a ckpt exist.
-        TODO: Change call for find_resume_checkpoint and send save_dir as arg.
-        TODO: This means ignoring the flag of resume_checkpoint in case some other ckpts exists in that dir!
+    def find_resume_checkpoint(self) -> Optional[str]:
+        '''Return the model<step>.pt with the highest step in save_dir, or None.
+
+        If save_dir already holds checkpoints, training resumes from the latest one
+        and takes precedence over --resume_checkpoint.
         '''
 
         matches = {file: re.match(r'model(\d+).pt$', file) for file in os.listdir(self.args.save_dir)}
@@ -331,12 +329,8 @@ class TrainLoop:
         return pjoin(self.args.save_dir, models[max(models)]) if models else None
 
     def find_resume_opt_checkpoint(self, resume_checkpoint=None) -> Optional[str]:
-        '''look for all file in save directory in the pattent of model{number}.pt
-            and return the one with the highest step number.
-
-        TODO: Implement this function (alredy existing in MDM), so that find model will call it in case a ckpt exist.
-        TODO: Change call for find_resume_checkpoint and send save_dir as arg.
-        TODO: This means ignoring the flag of resume_checkpoint in case some other ckpts exists in that dir!
+        '''Return the opt<step>.pt with the highest step next to resume_checkpoint
+        (or in save_dir if resume_checkpoint is None), or None if there is none.
         '''
 
         ckpt_dir = (self.args.save_dir if resume_checkpoint is None else os.path.dirname(resume_checkpoint))
@@ -346,7 +340,6 @@ class TrainLoop:
         models = {int(match.group(1)): file for file, match in matches.items() if match}
 
         return pjoin(ckpt_dir, models[max(models)]) if models else None
-
 
 
 def parse_resume_step_from_filename(filename):
@@ -364,12 +357,6 @@ def parse_resume_step_from_filename(filename):
         return 0
 
 
-def get_blob_logdir():
-    # You can change this to be a separate path to save checkpoints to
-    # a blobstore or some external drive.
-    return logger.get_dir()
-
-
 def log_loss_dict(diffusion, ts, losses):
     for key, values in losses.items():
         logger.logkv_mean(key, values.mean().item())
@@ -377,8 +364,5 @@ def log_loss_dict(diffusion, ts, losses):
         for sub_t, sub_loss in zip(ts.cpu().numpy(), values.detach().cpu().numpy()):
             quartile = int(4 * sub_t / diffusion.num_timesteps)
             logger.logkv_mean(f"{key}_q{quartile}", sub_loss)
-            
-
-
 
 

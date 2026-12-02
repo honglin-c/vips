@@ -5,7 +5,6 @@ https://github.com/openai/baselines/blob/ea25b9e8b234e6ee1bca43083f8f3cf97414399
 
 import os
 import sys
-import shutil
 import os.path as osp
 import json
 import time
@@ -13,7 +12,6 @@ import datetime
 import tempfile
 import warnings
 from collections import defaultdict
-from contextlib import contextmanager
 
 DEBUG = 10
 INFO = 20
@@ -225,23 +223,11 @@ def logkv_mean(key, val):
     get_current().logkv_mean(key, val)
 
 
-def logkvs(d):
-    """
-    Log a dictionary of key-value pairs
-    """
-    for (k, v) in d.items():
-        logkv(k, v)
-
-
 def dumpkvs():
     """
     Write all of the diagnostics from the current iteration
     """
     return get_current().dumpkvs()
-
-
-def getkvs():
-    return get_current().name2val
 
 
 def log(*args, level=INFO):
@@ -255,10 +241,6 @@ def debug(*args):
     log(*args, level=DEBUG)
 
 
-def info(*args):
-    log(*args, level=INFO)
-
-
 def warn(*args):
     log(*args, level=WARN)
 
@@ -267,54 +249,8 @@ def error(*args):
     log(*args, level=ERROR)
 
 
-def set_level(level):
-    """
-    Set logging threshold on current logger.
-    """
-    get_current().set_level(level)
-
-
-def set_comm(comm):
-    get_current().set_comm(comm)
-
-
-def get_dir():
-    """
-    Get directory that log files are being written to.
-    will be None if there is no output directory (i.e., if you didn't call start)
-    """
-    return get_current().get_dir()
-
-
 record_tabular = logkv
 dump_tabular = dumpkvs
-
-
-@contextmanager
-def profile_kv(scopename):
-    logkey = "wait_" + scopename
-    tstart = time.time()
-    try:
-        yield
-    finally:
-        get_current().name2val[logkey] += time.time() - tstart
-
-
-def profile(n):
-    """
-    Usage:
-    @profile("my_func")
-    def my_func(): code
-    """
-
-    def decorator_with_name(func):
-        def func_wrapper(*args, **kwargs):
-            with profile_kv(n):
-                return func(*args, **kwargs)
-
-        return func_wrapper
-
-    return decorator_with_name
 
 
 # ================================================================
@@ -377,16 +313,6 @@ class Logger(object):
         if self.level <= level:
             self._do_log(args)
 
-    # Configuration
-    # ----------------------------------------
-    def set_level(self, level):
-        self.level = level
-
-    def set_comm(self, comm):
-        self.comm = comm
-
-    def get_dir(self):
-        return self.dir
 
     def close(self):
         for fmt in self.output_formats:
@@ -475,21 +401,4 @@ def _configure_default_logger():
     configure()
     Logger.DEFAULT = Logger.CURRENT
 
-
-def reset():
-    if Logger.CURRENT is not Logger.DEFAULT:
-        Logger.CURRENT.close()
-        Logger.CURRENT = Logger.DEFAULT
-        log("Reset logger")
-
-
-@contextmanager
-def scoped_configure(dir=None, format_strs=None, comm=None):
-    prevlogger = Logger.CURRENT
-    configure(dir=dir, format_strs=format_strs, comm=comm)
-    try:
-        yield
-    finally:
-        Logger.CURRENT.close()
-        Logger.CURRENT = prevlogger
 

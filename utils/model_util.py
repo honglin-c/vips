@@ -14,22 +14,10 @@ def create_model_and_diffusion_general_skeleton(args):
     return model, diffusion
 
 def get_gmdm_args(args):
-    t5_model_dim = {
-        "t5-small": 512,
-        "t5-base": 768,
-        "t5-large": 1024,
-        "t5-3b": 1024,
-        "t5-11b": 1024,
-        "google/flan-t5-small": 512,
-        "google/flan-t5-base": 768,
-        "google/flan-t5-large": 1024,
-        "google/flan-t5-3b": 1024,
-        "google/flan-t5-11b": 1024,
-    }
-    # default args
-    # t5_out_dim = t5_model_dim[args.t5_name]
-    t5_out_dim = 2048   # test with dino features + diffusion features
-    # t5_out_dim = 768   # test with dino features
+    # Dimension of the precomputed per-joint features (`joint_features` in cond.npy,
+    # DINO + diffusion features). The name t5_out_dim / skip_t5 is kept for
+    # compatibility with existing checkpoints and args.json files.
+    t5_out_dim = 2048
     njoints = 23
     nfeats = 1
     max_joints=MAX_JOINTS #irrelevant

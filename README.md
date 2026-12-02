@@ -26,10 +26,9 @@ This code was tested on Ubuntu 22.04 and requires:
 conda env create -f environment.yaml
 conda activate vips
 pip install git+https://github.com/inbar-2344/Motion.git
-pip install --no-build-isolation git+https://github.com/NVlabs/nvdiffrast.git
 ```
 
-[Motion](https://github.com/inbar-2344/Motion) provides the BVH utilities and [nvdiffrast](https://github.com/NVlabs/nvdiffrast) is used only to render the sampled poses; neither is on PyPI, hence the two extra installs.
+[Motion](https://github.com/inbar-2344/Motion) provides the BVH utilities; it is not on PyPI, hence the extra install.
 
 ### 2. Download the pretrained checkpoint and test sets
 

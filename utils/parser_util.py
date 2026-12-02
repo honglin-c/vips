@@ -15,7 +15,7 @@ def parse_and_load_from_model(parser):
 
     if isinstance(args.model_path, list) and len(args.model_path) == 1:
         args.model_path = args.model_path[0]
-    
+
     # load args from model
     assert not isinstance(args, list) and not isinstance(args.model_path, list), 'Deprecated feature..'
     args = extract_args(copy.deepcopy(args), args_to_overwrite, args.model_path)
@@ -47,14 +47,6 @@ def get_args_per_group_name(parser, args, group_name):
             return list(argparse.Namespace(**group_dict).__dict__.keys())
     return ValueError('group_name was not found.')
 
-def get_model_path_from_args():
-    try:
-        dummy_parser = ArgumentParser()
-        dummy_parser.add_argument('model_path')
-        dummy_args, _ = dummy_parser.parse_known_args()
-        return dummy_args.model_path
-    except:
-        raise ValueError('model_path argument must be specified.')
 
 def add_base_options(parser):
     group = parser.add_argument_group('base')
@@ -86,14 +78,10 @@ def add_model_options(parser):
                             " For classifier-free guidance learning.")
     group.add_argument("--lambda_simple", default=0.0, type=float, help="Simple L2 loss over the motion.")
     group.add_argument("--lambda_reg", default=0.0, type=float, help="Skeleton regularization loss.")
-    group.add_argument("--t5_name", default='t5-base', choices=["t5-small", "t5-base", "t5-large", "t5-3b", "t5-11b",
-              "google/flan-t5-small", "google/flan-t5-base", "google/flan-t5-large",
-              "google/flan-t5-xl", "google/flan-t5-xxl"], type=str,
-                       help="Choose t5 pretrained model")
     group.add_argument("--temporal_window", default=31, type=int,
                        help="temporal window size")
     group.add_argument("--skip_t5", action='store_true',
-                       help="If passed, joints names wont be added to features")
+                       help="If passed, the per-joint features (joint_features in cond.npy) are not used as input.")
     group.add_argument("--value_emb", action='store_true',
                        help="If passed, graph multihead attention learns GRPE value embeddings")
 
@@ -164,7 +152,7 @@ def add_sampling_options(parser):
                        help="Number of repetitions, per sample (text prompt/action)")
     group.add_argument("--cond_path", default='', type=str,
                        help="Path to the cond.npy of the set the sampled characters come from. If empty, the training set from param_utils.DATASET_DIR is used.")
-    
+
 
 def add_generate_options(parser):
     group = parser.add_argument_group('generate')
@@ -175,7 +163,7 @@ def add_generate_options(parser):
                        help="An object type to be generated. If empty, will generate a random object :).")
     group.add_argument("--object_num", default=1, type=int,
                        help="The number of random objects to generate if object_type is None. ")
-    
+
 def train_args():
     parser = ArgumentParser()
     add_base_options(parser)

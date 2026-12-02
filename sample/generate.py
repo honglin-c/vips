@@ -14,18 +14,11 @@ from typing import Optional
 from utils.parser_util import generate_args
 from utils.model_util import create_model_and_diffusion_general_skeleton, load_model
 from utils import dist_util
-from data_loaders.truebones.truebones_utils.plot_script import (
-    plot_general_skeleton_3d_pose,
-    plot_mesh_with_skeleton,
-    plot_two_meshes_with_skeleton,
-)
 from data_loaders.tensors import truebones_batch_collate
 from data_loaders.truebones.truebones_utils.motion_process import convert_ric_to_xyz_np
 from data_loaders.truebones.data.dataset import create_temporal_mask_for_window
 from os.path import join as pjoin
-from model.conditioners import T5Conditioner
 import BVH
-from InverseKinematics import animation_from_positions
 from data_loaders.truebones.truebones_utils.get_opt import get_opt
 
 
@@ -127,14 +120,6 @@ def main(args=None, cond_dict=None):
     state_dict = torch.load(args.model_path, map_location="cpu")
     load_model(model, state_dict)
 
-    print("Loading T5 model")
-    t5_conditioner = T5Conditioner(
-        name=args.t5_name,
-        finetune=False,
-        word_dropout=0.0,
-        normalize_text=False,
-        device=str(device),
-    )
     model.to(device)
     model.eval()  # disable random masking
     _, model_kwargs = create_condition(
@@ -142,7 +127,6 @@ def main(args=None, cond_dict=None):
         cond_dict,
         n_frames,
         args.temporal_window,
-        t5_conditioner=t5_conditioner,
         max_joints=opt.max_joints,
         feature_len=opt.feature_len,
     )
@@ -320,13 +304,7 @@ def main(args=None, cond_dict=None):
     return out_path
 
 
-def encode_joints_names(joints_names, t5_conditioner):  # joints names should be padded with None to be of max_len
-    names_tokens = t5_conditioner.tokenize(joints_names)
-    embs = t5_conditioner(names_tokens)
-    return embs
-
-
-def create_condition(object_types, cond_dict, n_frames, temporal_window, t5_conditioner, max_joints, feature_len):
+def create_condition(object_types, cond_dict, n_frames, temporal_window, max_joints, feature_len):
     batches = list()
     for object_type in object_types:
         batch = list()
@@ -347,7 +325,7 @@ def create_condition(object_types, cond_dict, n_frames, temporal_window, t5_cond
             if "joint_features" in cond_dict[object_type]
             else np.zeros((n_joints, 2048))
         )
-        
+
         if tpos_first_frame.shape[0] > max_joints:
             print(f"[WARNING] Skipping object type '{object_type}' because it has {tpos_first_frame.shape[0]} joints, exceeding max_joints={max_joints}.")
             continue  # skip this object type if it has more joints than max_joints

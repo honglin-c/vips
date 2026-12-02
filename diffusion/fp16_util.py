@@ -12,26 +12,6 @@ from diffusion import logger
 INITIAL_LOG_LOSS_SCALE = 20.0
 
 
-def convert_module_to_f16(l):
-    """
-    Convert primitive modules to float16.
-    """
-    if isinstance(l, (nn.Conv1d, nn.Conv2d, nn.Conv3d)):
-        l.weight.data = l.weight.data.half()
-        if l.bias is not None:
-            l.bias.data = l.bias.data.half()
-
-
-def convert_module_to_f32(l):
-    """
-    Convert primitive modules to float32, undoing convert_module_to_f16().
-    """
-    if isinstance(l, (nn.Conv1d, nn.Conv2d, nn.Conv3d)):
-        l.weight.data = l.weight.data.float()
-        if l.bias is not None:
-            l.bias.data = l.bias.data.float()
-
-
 def make_master_params(param_groups_and_shapes):
     """
     Copy model parameters into a (differently-shaped) list of full-precision
@@ -111,18 +91,6 @@ def master_params_to_state_dict(
             assert name in state_dict
             state_dict[name] = master_params[i]
     return state_dict
-
-
-def state_dict_to_master_params(model, state_dict, use_fp16):
-    if use_fp16:
-        named_model_params = [
-            (name, state_dict[name]) for name, _ in model.named_parameters()
-        ]
-        param_groups_and_shapes = get_param_groups_and_shapes(named_model_params)
-        master_params = make_master_params(param_groups_and_shapes)
-    else:
-        master_params = [state_dict[name] for name, _ in model.named_parameters()]
-    return master_params
 
 
 def zero_master_grads(master_params):
@@ -230,9 +198,6 @@ class MixedPrecisionTrainer:
         return master_params_to_state_dict(
             self.model, self.param_groups_and_shapes, master_params, self.use_fp16
         )
-
-    def state_dict_to_master_params(self, state_dict):
-        return state_dict_to_master_params(self.model, state_dict, self.use_fp16)
 
 
 def check_overflow(value):

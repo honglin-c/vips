@@ -5,25 +5,8 @@ import numpy as np
 import os
 from os.path import join as pjoin
 import random
-from torch.utils.data._utils.collate import default_collate
 from data_loaders.truebones.truebones_utils.get_opt import get_opt
 from data_loaders.truebones.truebones_utils.motion_process import remove_joints_augmentation, add_joint_augmentation
-from model.conditioners import T5Conditioner
-
-# For single-frame (pose) batches, we don't need to sort by sequence length.
-def collate_fn(batch):
-    return default_collate(batch)
-
-
-""" extract parents based on first frame """
-def get_motion_parents(motion):
-    joints_num = motion.shape[1]
-    parents_map = np.sum(motion[0]**2, axis=2)
-    parents = [-1]
-    for j in range(1, joints_num):
-        j_parent = np.where(parents_map[j] != 0)[0][0]
-        parents.append(j_parent)
-    return parents
 
 
 """ create temporal mask template for window size (kept for API compatibility) """
@@ -35,7 +18,6 @@ def create_temporal_mask_for_window(window, max_len):
         mask[i, max(0, i - margin):min(max_len + 1, i + margin + 2)] = 1
     return mask
 
-# TODO: move to utils
 def compute_vertex_area_weights(vertices, faces, normalize=True, eps=1e-8):
     """
     Compute per-vertex surface area weights using triangle areas.
@@ -76,7 +58,7 @@ class MotionDataset(data.Dataset):
     Adapted to return SINGLE FRAMES (poses).
     Each item corresponds to (file_name, frame_index) instead of a whole sequence.
     """
-    def __init__(self, opt, cond_dict, temporal_window, t5_name, balanced):
+    def __init__(self, opt, cond_dict, temporal_window, balanced):
         print("in MotionDataset constructor (POSE mode)")
         self.opt = opt
         self.max_length = 1                # not used in pose mode, kept for compatibility
@@ -87,10 +69,6 @@ class MotionDataset(data.Dataset):
 
         data_dict = {}
         new_name_list, length_list = [], []
-
-        self.t5_conditioner = T5Conditioner(
-            name=t5_name, finetune=False, word_dropout=0.0, normalize_text=False, device='cuda'
-        )
 
         # Load motions & per-object meta
         for object_type in self.cond_dict.keys():
@@ -112,11 +90,11 @@ class MotionDataset(data.Dataset):
                 continue # skip instead
             else:
                 joint_feats = np.asarray(joint_feats)
-            
+
             # compute vertex area weights for loss weighting
             area_weights = compute_vertex_area_weights(vertices, faces, normalize=True)
             self.cond_dict[object_type]['vertex_area_weights'] = area_weights
-        
+
             object_motions = [f for f in os.listdir(opt.pose_dir) if f.startswith(f'{object_type}_')]
             for name in object_motions:
                 # try:
@@ -127,7 +105,7 @@ class MotionDataset(data.Dataset):
                         vertices_target = pose_data['vertices_optim'][None, :] if pose_data['vertices_optim'].ndim == 2 else pose_data['vertices_optim']  # (T, N, 3)
                     else:
                         vertices_target = np.zeros((motion.shape[0], vertices.shape[0], 3))  # dummy target if not available
-                    
+
                     data_dict[name] = {
                         'motion': motion,
                         'length': len(motion),
@@ -147,9 +125,6 @@ class MotionDataset(data.Dataset):
                     }
                     new_name_list.append(name)
                     length_list.append(len(motion))
-                # except Exception:
-                #     print(f"Failed to load motion {name}, skipping.")
-                #     pass
 
         # Motion-level bookkeeping (kept for metadata / balancing)
         if len(new_name_list) == 0:
@@ -169,24 +144,10 @@ class MotionDataset(data.Dataset):
         # Keep the temporal mask template for API compatibility (often unused in pose mode)
         self.temporal_mask_template = create_temporal_mask_for_window(temporal_window, self.max_motion_length)
 
-    def reset_max_len(self, length):
-        # No-op in pose mode; kept for compatibility
-        print(f"[pose mode] reset_max_len called with {length}; ignoring (single-frame dataset).")
-        self.max_length = 1
-
-    def encode_joints_names(self, joints_names):  # joints names should be padded with None to be of max_len
-        names_tokens = self.t5_conditioner.tokenize(joints_names)
-        embs = self.t5_conditioner(names_tokens)
-        return embs
-
-    def inv_transform(self, x, y):
-        mean = self.cond_dict[y['object_type']]['mean']
-        std = self.cond_dict[y['object_type']]['std']
-        return x * std + mean
 
     def augment(self, data):
         object_type = data['object_type']
-    
+
         # aug_type = 0 # disable augmentation for now
         aug_type = random.choice([0, 1, 2])
 
@@ -236,10 +197,10 @@ class MotionDataset(data.Dataset):
         # # normalize t-pose too (kept for models that use it)
         tpos_first_frame = (tpos_first_frame - mean) / std
         tpos_first_frame = np.nan_to_num(tpos_first_frame)
-        
+
         # select the frame from vertices_target
         vertices_target = data['vertices_target'][f_idx][None, ...]  # (1, N, 3)
-                
+
         # Keep API compatibility:
         # motion -> pose (J, D)
         # m_length -> 1
@@ -291,13 +252,13 @@ class TruebonesSampler(WeightedRandomSampler):
                 continue
             per_frame_prob = object_share / len(idxs)
             weights[idxs] = per_frame_prob
-            
+
         print(f"[TruebonesSampler] Final stats — min: {weights.min():.6f}, max: {weights.max():.6f}, mean: {weights.mean():.6f}")
 
         super().__init__(num_samples=num_samples, weights=torch.from_numpy(weights))
 
 class Truebones(data.Dataset):
-    def __init__(self, split="train", temporal_window=31, t5_name='t5-base', **kwargs):
+    def __init__(self, split="train", temporal_window=31, **kwargs):
         print("in TruebonesMixedJoints constructor (POSE mode)")
         abs_base_path = '.'
         device = None
@@ -323,7 +284,7 @@ class Truebones(data.Dataset):
             print(f"Use all data from dataset consists of {len(cond_dict.keys())} characters")
 
         self.split_file = pjoin(opt.data_root, f'{split}.txt')
-        self.motion_dataset = MotionDataset(self.opt, cond_dict, temporal_window, t5_name, self.balanced)
+        self.motion_dataset = MotionDataset(self.opt, cond_dict, temporal_window, self.balanced)
         assert len(self.motion_dataset) >= 1, (
             'You loaded an empty dataset; check that motion files exist as described in the README.'
         )
@@ -334,8 +295,7 @@ class Truebones(data.Dataset):
 
     def __len__(self):
         return self.motion_dataset.__len__()
-    
-    
+
 
 # class PoseMagnitudeBalancedSampler(WeightedRandomSampler):
 #     """
@@ -423,7 +383,6 @@ class Truebones(data.Dataset):
 # NOTE: Does NOT unnormalize poses.
 # NOTE: Enforces TRUE cap via normalize_with_max_cap.
 
-import os
 import time
 from collections import defaultdict
 from dataclasses import dataclass
@@ -927,12 +886,6 @@ class PoseFrequencyBalancedSampler(WeightedRandomSampler):
             vid = str(c.get("video_id", "")).strip()
             indiv, skel = parse_video_id(vid) if vid else parse_indiv_skel_from_cond_key(cond_key)
             w = float(weights[int(gi)])
-
-            # attach skeleton stats if available
-            st = None
-            # linear scan is OK for small Kf; avoid dicting heavy objects
-            # but we can speed it up with a dict lookup:
-            # (build once)
             log(f"  #{rank:03d} w={w:.6e} gi={int(gi)} cond_key={cond_key} (species={sp} indiv={indiv} skel={skel}) name={name} f_idx={int(f_idx)}")
         log("")
 

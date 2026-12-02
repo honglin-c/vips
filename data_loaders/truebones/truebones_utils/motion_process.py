@@ -1,60 +1,26 @@
-import BVH
 from Animation import *
-from InverseKinematics import animation_from_positions
-import numpy as np 
-import os 
+import numpy as np
+import os
 from os.path import join as pjoin
 from pathlib import Path
-from Quaternions import Quaternions
 import re
 import random
 import math
 import statistics
 import torch
 import bisect
-import re 
 import shutil
-from data_loaders.truebones.truebones_utils.param_utils import HML_AVG_BONELEN, DATASET_DIR, MAX_JOINTS, MAX_PATH_LEN, RAW_DATA_DIR, POSE_DIR, RIGS_DIR, VIS_DIR, TEST_DATASET_DIR, TEST_RAW_DATA_DIR
-from utils.rotation_conversions import rotation_6d_to_matrix_np
+from data_loaders.truebones.truebones_utils.param_utils import HML_AVG_BONELEN, DATASET_DIR, MAX_PATH_LEN, RAW_DATA_DIR, POSE_DIR, VIS_DIR, TEST_DATASET_DIR, TEST_RAW_DATA_DIR
 import trimesh
 
 ################## Data Generation #####################
 
-          
+
 """ put skeleton on ground (xz plane) """
-def put_on_ground(anim, ground_height=None):
-    if ground_height is None:
-        t_pos_global_positions = positions_global(anim)
-        ground_height = t_pos_global_positions.min(axis=0).min(axis=0)[1]
-    new_positions = anim.positions.copy()
-    new_positions[:, 0, 1] -= ground_height
-    new_offsets = anim.offsets.copy()
-    new_offsets[0, 1] -= ground_height
-    new_anim = Animation(anim.rotations.copy(), new_positions, anim.orients.copy(), new_offsets, anim.parents.copy())
-    return new_anim, ground_height
 
 """ move motion s.t root xz are at origin on first frame"""
-def move_xz_to_origin(anim, root_pose_init_xz=None):
-    if root_pose_init_xz is None:
-        root_pos_init = anim.positions[0]
-        root_pose_init_xz = root_pos_init[0] * np.array([1, 0, 1])
-    new_positions = anim.positions.copy()
-    new_positions[:, 0] -= root_pose_init_xz
-    new_offsets = anim.offsets.copy()
-    new_offsets[0] -= root_pose_init_xz
-    new_anim = Animation(anim.rotations.copy(), new_positions, anim.orients.copy(), new_offsets, anim.parents.copy())
-    return new_anim, root_pose_init_xz
 
 """" rotate the motion to initially face z+, ground at xz axis (negative y is below ground)"""
-def rotate_to_hml_orientation(anim, object_type, face_joints=None):
-    global_pos = positions_global(anim)
-    qs_rot = get_root_quat(global_pos, object_type, face_joint_indx=face_joints)[0]
-    new_rots = anim.rotations.copy()
-    new_rots[:, 0] = qs_rot.repeat(new_rots.shape[0], axis=0) * new_rots[:, 0]
-    new_pos = anim.positions.copy()
-    new_pos[:, 0] = qs_rot.repeat(new_rots.shape[0], axis=0) * new_pos[:, 0]
-    new_anim = Animation(new_rots, new_pos, anim.orients.copy(), anim.offsets.copy(), anim.parents.copy())
-    return new_anim
 
 """ scale skeleton s.t longest armature is of length HML_AVG_BONELEN """
 def scale(anim, scale_factor=None):
@@ -107,7 +73,7 @@ def create_topology_edge_relations(parents, max_path_len = 5): # joint j+1 conta
             edge_rel[i, j] = edge_type
 
             """Update path length type"""
-            
+
             if i == j:
                 topo_rel[i, j] = 0      
             elif j < i:
@@ -118,24 +84,9 @@ def create_topology_edge_relations(parents, max_path_len = 5): # joint j+1 conta
                 topo_rel[i, j] = topo_rel[i, parent_j] + 1
         if ee:
             edge_rel[i, i] = edge_types['end_effector']
-            
+
     topo_rel[topo_rel > max_path_len] = max_path_len
     return edge_rel, topo_rel
-
-
-def _load_obj_vertices_faces(obj_path: str):
-    """
-    Load vertices/faces from an OBJ file.
-    Uses trimesh (robust). Returns (V, F) as numpy arrays.
-    """
-    m = trimesh.load(obj_path, force="mesh", process=False)
-    # sometimes trimesh can return a Scene; unify
-    if hasattr(m, "geometry") and not hasattr(m, "vertices"):
-        # Scene -> concatenate
-        m = trimesh.util.concatenate(tuple(m.geometry.values()))
-    V = np.asarray(m.vertices, dtype=np.float32)
-    F = np.asarray(m.faces, dtype=np.int64)
-    return V, F
 
 
 def extract_action(folder_name):
@@ -192,37 +143,7 @@ def process_object(
     if not os.path.isdir(clip_dir):
         print(f"[process_object] Missing clip dir: {clip_dir} -> skip")
         return files_counter, frames_counter, max_joints, object_cond
-    
-    # # ----------------------------
-    # # GLB data
-    # #  .../<clip_id>/sam3d/*.glb
-    # # ----------------------------
-    # # 1) Mesh from <clip_dir>/sam3d/<idx>.{obj|glb|gltf} (OBJ preferred)
-    # mesh_src_path = _resolve_bestframe_mesh_path(clip_dir, frame_idx)
 
-    # # Cache into:
-    # # <dataset_dir>/<mesh_subdir>/[<category>/]<species>/<clip>/<frame_idx>.<ext>
-    # clip_name = clip_dir.name  # e.g. "000_00"
-    # if category and category != "__nocat__":
-    #     mesh_local_dir = dataset_dir / mesh_subdir / category / species / clip_name
-    # else:
-    #     mesh_local_dir = dataset_dir / mesh_subdir / species / clip_name
-    # mesh_local_dir.mkdir(parents=True, exist_ok=True)
-
-    # mesh_local_path = mesh_local_dir / f"{frame_idx}{mesh_src_path.suffix.lower()}"
-
-    # # Copy if missing or size differs (cheap change detector)
-    # need_copy = (not mesh_local_path.exists()) or (mesh_local_path.stat().st_size != mesh_src_path.stat().st_size)
-    # if need_copy:
-    #     if mesh_src_path.suffix.lower() == ".obj":
-    #         _copy_obj_with_mtl_and_textures(mesh_src_path, mesh_local_path)
-    #     else:
-    #         shutil.copy2(str(mesh_src_path), str(mesh_local_path))
-
-    # # Load vertices/faces from SOURCE (or local; either is fine)
-    # vertices_obj, faces = _load_mesh_vertices_faces(str(mesh_src_path))
-
-    # ----------------------------
     # rig data (PER-CLIP)
     #   .../<clip_id>/inputs/rig.npz
     # ----------------------------
@@ -430,7 +351,6 @@ def create_data_samples(raw_data_dir=RAW_DATA_DIR, dataset_dir=DATASET_DIR):
     for object_type_rel, clip_id in candidates:
         parts = object_type_rel.split(os.sep)
         species = parts[-2]
-        run = parts[-1]
         object_key = f"{species}___{clip_id}"
 
         cur_counter = files_counter
@@ -483,7 +403,7 @@ def create_data_samples(raw_data_dir=RAW_DATA_DIR, dataset_dir=DATASET_DIR):
             error_file.write("%s: %f\n" % (f, squared_positions_error[f]))
 
     np.save(pjoin(dataset_dir, "cond.npy"), cond)
-    
+
 
 ###################################### TEST SET CREATION #################################################
 
@@ -559,10 +479,6 @@ def _load_training_std_scalar(train_dataset_dir: str, tol: float = 1e-6) -> floa
 
     return train_std_scalar
 
-
-from pathlib import Path
-import numpy as np
-import trimesh
 
 def _load_mesh_vertices_faces(mesh_path: str):
     """
@@ -751,7 +667,7 @@ def process_object_testset(
 
     if parents.shape[0] > 0:
         parents[0] = -1
-        
+
     # if joints.shape[0] > MAX_JOINTS:
     #     raise ValueError(
     #         f"Too many joints in rig npz: {rig_npz_path} has {joints.shape[0]} > MAX_JOINTS={MAX_JOINTS}"
@@ -763,7 +679,7 @@ def process_object_testset(
         raise ValueError(
             f"Vertex count mismatch: rig pointcloud V={vertices.shape[0]} weights rows={skinning_weights.shape[0]}"
         )
-        
+
     if vertices.shape[0] != faces.max() + 1:
         raise ValueError(
             f"Vertex count mismatch: rig pointcloud V={vertices.shape[0]} faces max index={faces.max()}"
@@ -799,7 +715,7 @@ def process_object_testset(
     vf_path = clip_dir / "sam3d_vertex_features" / f"{resolved_frame_idx}.npy"
     if vf_path.is_file():
         vertex_features = np.asarray(np.load(str(vf_path)), dtype=np.float32)
-        
+
     object_cond = dict()
     object_cond["vertices"] = vertices
     object_cond["faces"] = faces
@@ -974,181 +890,19 @@ def create_test_data_samples(
             text_file.write("%s: %d\n" % (sp, objects_counter[sp]))
 
     np.save(pjoin(test_dataset_dir, "cond.npy"), cond)
-    
+
 ##################################################################
 
-############ Recover animation from motion features ##############
-def recover_root_quat_and_pos_np(data):
-    # root_feature_vector.shape = (frames, angular_vel || linear_xz_vel || root_height || zero pad)
-    r_rot_quat = Quaternions.from_transforms(rotation_6d_to_matrix_np(data[:, 3:9]))
-
-    r_pos = np.zeros(data.shape[:-1] + (3,))
-    r_pos[..., 1:, [0, 2]] = data[..., :-1, [9, 11]]
-    '''Add Y-axis rotation to root position'''
-    r_pos = -r_rot_quat * r_pos
-
-    r_pos = np.cumsum(r_pos, axis = -2)
-    r_pos[...,1] = data[..., 1]
-    return r_rot_quat, r_pos
 
 """ recover quaternions and positions from features for torch tensors """
-def recover_root_quat_and_pos(data: torch.Tensor):
-    """
-    Recover root quaternion and position from motion features.
-    Args:
-        data: (T, 13) or (B, T, 13) tensor
-              13D feature per frame: [ang_vel_y, lin_vel_x, lin_vel_z, height_y, ...]
-    Returns:
-        r_rot_quat: (T, 4) or (B, T, 4) quaternion (w, x, y, z)
-        r_pos: (T, 3) or (B, T, 3) absolute root position
-    """
-    is_batched = data.dim() == 3
-    if not is_batched:
-        data = data.unsqueeze(0)  # add batch dim → (1, T, 13)
-
-    B, T, _ = data.shape
-
-    # === Step 1: integrate angular velocity to get cumulative rotation ===
-    rot_vel = data[:, :, 0]                     # (B, T)
-    r_rot_ang = torch.zeros_like(rot_vel)      # (B, T)
-    r_rot_ang[:, 1:] = rot_vel[:, :-1]
-    r_rot_ang = torch.cumsum(r_rot_ang, dim=1) # (B, T)
-
-    # === Step 2: build Y-axis quaternions ===
-    cos_half = torch.cos(r_rot_ang / 2)
-    sin_half = torch.sin(r_rot_ang / 2)
-    zeros = torch.zeros_like(cos_half)
-    r_rot_quat = torch.stack([cos_half, zeros, sin_half, zeros], dim=-1)  # (B, T, 4)
-
-    # === Step 3: recover root velocity in local frame ===
-    r_vel = torch.zeros(B, T, 3, dtype=data.dtype, device=data.device)
-    r_vel[:, 1:, 0] = data[:, :-1, 1]  # lin_vel_x
-    r_vel[:, 1:, 2] = data[:, :-1, 2]  # lin_vel_z
-
-    # Apply inverse rotation
-    r_pos = -rotate_vector_by_quaternion(r_vel, r_rot_quat)  # (B, T, 3)
-
-    # === Step 4: integrate position and inject height ===
-    r_pos = torch.cumsum(r_pos, dim=1)
-    r_pos[:, :, 1] = data[:, :, 3]  # height_y
-
-    if not is_batched:
-        return r_rot_quat[0], r_pos[0]
-    return r_rot_quat, r_pos
-
-
-def rotate_vector_by_quaternion(v: torch.Tensor, q: torch.Tensor):
-    """
-    Rotate vector v by quaternion q. Supports both batched and non-batched input.
-    Args:
-        v: (..., 3) vector(s)
-        q: (..., 4) quaternion(s) in (w, x, y, z)
-    Returns:
-        rotated: (..., 3) rotated vector(s)
-    """
-    def quat_mul(q1: torch.Tensor, q2: torch.Tensor) -> torch.Tensor:
-        """Quaternion multiplication for (..., 4) shape"""
-        w1, x1, y1, z1 = q1.unbind(-1)
-        w2, x2, y2, z2 = q2.unbind(-1)
-
-        w = w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2
-        x = w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2
-        y = w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2
-        z = w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2
-        return torch.stack([w, x, y, z], dim=-1)
-
-    orig_shape = v.shape
-
-    # Reshape to (..., 3), (..., 4)
-    v = v.reshape(-1, 3)
-    q = q.reshape(-1, 4)
-
-    # Convert vector to quaternion (0, v)
-    v_quat = torch.zeros(q.shape[0], 4, device=v.device, dtype=v.dtype)
-    v_quat[:, 1:] = v
-
-    # Compute q * v * q^-1
-    temp = quat_mul(q, v_quat)
-    q_inv = q.clone()
-    q_inv[:, 1:] *= -1
-    rotated = quat_mul(temp, q_inv)[:, 1:]
-
-    # Restore original batch shape
-    return rotated.view(*orig_shape)
 
 
 """ recover xyz positions from ric (root relative positions) numpy """
-def recover_from_bvh_ric_np(data):
-    # print("motion shape: ", data.shape)
-    r_rot_quat, r_pos = recover_root_quat_and_pos_np(data[..., 0, :])
-    positions = data[..., 1:, :3]
-    positions = np.repeat(-r_rot_quat[..., None, :], positions.shape[-2], axis=-2) * positions
-    '''Add root XZ to joints'''
-    positions[..., 0] += r_pos[..., 0:1]
-    positions[..., 2] += r_pos[..., 2:3]
-    '''Concate root and joints'''
-    positions = np.concatenate([r_pos[..., np.newaxis, :], positions], axis=-2)
-    return positions
 
 """ recover xyz positions from rot (root relative positions) numpy """
-def recover_from_bvh_rot_np(data, parents, offsets):
-    r_rot_quat, r_pos = recover_root_quat_and_pos_np(data[:,0])
-    r_rot_cont6d = get_6d_rep(r_rot_quat)
-    start_indx = 3
-    end_indx = 9
-    cont6d_params = data[..., 1:, start_indx:end_indx]
-    cont6d_params = np.concatenate([r_rot_cont6d[:, None, :], cont6d_params], axis=-2)
-    cont6d_params_hml_order = rotation_6d_to_matrix_np(cont6d_params)
-    cont6d_params = np.eye(3)[None, None].repeat(cont6d_params.shape[0], axis=0).repeat(cont6d_params.shape[1], axis=1)
-    for j, p in enumerate(parents[1:], 1):
-        cont6d_params[:, p] = cont6d_params_hml_order[:, j]
-    rotations = Quaternions.from_transforms(cont6d_params)
-    rotations[:, 0] = -r_rot_quat * rotations[:, 0]
-    positions = offsets[None].repeat(data.shape[0], axis=0)
-    positions[:, 0] = r_pos
-    anim = Animation(rotations=rotations, positions=positions, parents=parents, offsets=offsets, orients=Quaternions.id(0))
-    
-    return positions_global(anim), anim
 
 
 """ recover xyz positions from ric (root relative positions) torch """
-def recover_from_bvh_ric_torch(data):
-    """
-    Recover global joint positions from root-relative motion features.
-
-    Args:
-        data: (T, J, D) or (B, T, J, D) tensor
-            - data[..., 0, :] is root motion feature (13D):
-              [ang_vel_y, lin_vel_x, lin_vel_z, height_y, ..., 6D rotation, 3D linear vel, foot contact]
-            - data[..., 1:, :3] is root-relative joint position (XYZ)
-
-    Returns:
-        positions: (..., J, 3) tensor of global joint positions
-    """
-    # print("Recovering from RIC data with shape:", data.shape)
-    # Recover root quaternion (w, x, y, z) and root position (x, y, z)
-    r_quat, r_pos = recover_root_quat_and_pos(data[..., 0, :])  # (..., 4), (..., 3)
-
-    # Get root-relative joint positions (excluding root)
-    rel_pos = data[..., 1:, :3]  # (..., J-1, 3)
-
-    # Apply inverse rotation to relative joints
-    # rotate_vector_by_quaternion assumes input is (T, 3) and q is (T, 4), so we need to flatten + reshape
-    orig_shape = rel_pos.shape
-    rel_pos_flat = rel_pos.reshape(-1, 3)
-    r_quat_flat = r_quat.unsqueeze(-2).expand(*rel_pos.shape[:-1], 4).reshape(-1, 4)
-
-    rotated = rotate_vector_by_quaternion(rel_pos_flat, r_quat_flat)
-    rotated = rotated.reshape(*orig_shape)  # (..., J-1, 3)
-
-    # Add root XZ position
-    rotated[..., 0] += r_pos[..., 0].unsqueeze(-1)  # X
-    rotated[..., 2] += r_pos[..., 2].unsqueeze(-1)  # Z
-
-    # Concatenate root position
-    full_pos = torch.cat([r_pos.unsqueeze(-2), rotated], dim=-2)  # (..., J, 3)
-
-    return full_pos
 
 
 """ recover xyz positions from ric (root relative positions) torch """
@@ -1205,32 +959,6 @@ def convert_ric_to_xyz_np(data):
     full_pos = np.concatenate([r_pos[..., np.newaxis, :], global_pos], axis=-2)
 
     return full_pos
-
-
-def convert_xyz_to_ric_torch(positions):
-    """
-    Convert global joint positions to RIC (root-relative joint coordinates).
-
-    Args:
-        positions: torch.Tensor of shape (..., J, 3)
-            Global 3D joint positions. The first joint (index 0) is the root.
-
-    Returns:
-        ric: torch.Tensor of shape (..., J, 3)
-            Root-relative joint positions, where:
-                ric[..., 0, :] = root position (unchanged)
-                ric[..., 1:, :] = joint_positions - root_position
-    """
-    # Root global position (..., 3)
-    root_pos = positions[..., 0, :]  # (..., 3)
-
-    # Root-relative positions for other joints
-    rel_pos = positions[..., 1:, :] - root_pos.unsqueeze(-2)  # (..., J-1, 3)
-
-    # Keep root position as-is (optional: could be set to zeros if desired)
-    ric = torch.cat([root_pos.unsqueeze(-2), rel_pos], dim=-2)
-
-    return ric
 
 
 def convert_xyz_to_ric_np(positions):
@@ -1305,7 +1033,7 @@ def recursion_kinchains(chain, j, children_dict, chains, policy):
                 recursion_kinchains(chain, child, children_dict, chains, policy)
             else:
                 recursion_kinchains([j], child, children_dict, chains, policy)  
-      
+
 ################################################################
 
 ####################### Augmentations ##########################

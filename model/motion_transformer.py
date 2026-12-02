@@ -134,7 +134,7 @@ class GraphMotionDecoder(nn.TransformerDecoder):
     def __init__(self, decoder_layer, num_layers, norm=None, max_path_len=5, value_emb=False): 
                 # multi head attention
         super().__init__(decoder_layer, num_layers, norm)
-        
+
         self.d_model = decoder_layer.d_model
         self.topology_key_emb = nn.Embedding(max_path_len + 1, self.d_model) # 'far': max_path_len + 1
         self.edge_key_emb = nn.Embedding(6, self.d_model) # 'self':0, 'parent':1, 'child':2, 'sibling':3, 'no_relation':4, 'end_effector':5
@@ -144,9 +144,8 @@ class GraphMotionDecoder(nn.TransformerDecoder):
         if value_emb:
             self.topology_value_emb = nn.Embedding(max_path_len + 1, self.d_model) # 'far': max_path_len + 1
             self.edge_value_emb = nn.Embedding(6, self.d_model) # 'self':0, 'parent':1, 'child':2, 'sibling':3, 'no_relation':4, 'end_effector':5
-        
 
-        
+
     def forward(self, tgt: Tensor, timesteps_embs: Tensor, memory: Tensor, spatial_mask:  Optional[Tensor] = None,
                 temporal_mask: Optional[Tensor] = None, tgt_key_padding_mask: Optional[Tensor] = None,
                 memory_key_padding_mask: Optional[Tensor] = None, y=None, get_layer_activation=-1) -> Union[Tensor , Tuple[Tensor, dict]]:
@@ -190,29 +189,18 @@ class GraphMotionDecoderLayer(nn.TransformerDecoderLayer):
         x = x.view(frames * bs, njoints, feature_len)
         topology_rel = topology_rel.unsqueeze(0).repeat(frames, 1, 1, 1).view(-1, njoints, njoints)
         edge_rel = edge_rel.unsqueeze(0).repeat(frames, 1, 1, 1).view(-1, njoints, njoints)
-        
+
         attn_output = self.spatial_attn(x, x, x, topology_query_emb.weight, edge_query_emb.weight, topology_key_emb.weight, edge_key_emb.weight, None if topology_value_emb is None else topology_value_emb.weight, 
         None if edge_value_emb is None else edge_value_emb.weight, topology_rel, edge_rel, attn_mask)
         attn_output = attn_output.reshape(frames, bs, njoints, feature_len) # njoints, bs, frames, feature_len
         return self.dropout1(attn_output)
-    
-    
-    # temporal attention block
-    def _temporal_mha_block_sin_joint(self, x: Tensor, attn_mask: Optional[Tensor], key_padding_mask: Optional[Tensor]) -> Tensor:
-        frames, bs, njoints, feats= x.size() 
-        # attn_mask_ = attn_mask[..., 1:, 1:]
-        x = x.view(frames, bs * njoints, feats)
-        output_attn, output_scores = self.temporal_attn(x, x, x,
-                                attn_mask=attn_mask,
-                                key_padding_mask=key_padding_mask)
-        output_attn = output_attn.view(frames, bs ,njoints, feats)
-        return self.dropout2(output_attn)
-    
+
+
     # feed forward block
     def _ff_block(self, x: Tensor) -> Tensor:
         x = self.linear2(self.dropout(self.activation(self.linear1(x))))
         return self.dropout3(x)
-    
+
     def forward(self,
         tgt: Tensor,
         timesteps_emb: Tensor,

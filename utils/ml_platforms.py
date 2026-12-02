@@ -8,15 +8,13 @@ class MLPlatform:
         self.path, file = os.path.split(save_dir)
         self.name = kwargs.get('name', file)
         pass
-    
+
     def watch_model(self, *args, **kwargs):
         pass
 
     def report_scalar(self, name, value, iteration, group_name=None):
         pass
 
-    def report_media(self, title, series, iteration, local_path):
-        pass
 
     def report_args(self, args, name):
         pass
@@ -37,8 +35,6 @@ class ClearmlPlatform(MLPlatform):
     def report_scalar(self, name, value, iteration, group_name):
         self.logger.report_scalar(title=group_name, series=name, iteration=iteration, value=value)
 
-    def report_media(self, title, series, iteration, local_path):
-        self.logger.report_media(title=title, series=series, iteration=iteration, local_path=local_path)
 
     def report_args(self, args, name):
         self.task.connect(args, name=name)
@@ -97,13 +93,7 @@ class WandBPlatform(MLPlatform):
     def report_scalar(self, name, value, iteration, group_name=None):
         self.wandb.log({name: value}, step=iteration)
 
-    def report_media(self, title, series, iteration, local_path):
-        files = glob.glob(f'{local_path}/*.mp4')
-    #     self.wandb.log({series: [self.wandb.Video(file, format='mp4', fps=20) for file in files]}, step=iteration)
-        for file in files:
-            self.wandb.log({f"{series}/{Path(file).stem}": self.wandb.Video(file, fps=20, format="mp4")},
-                step=iteration)
-    
+
     def report_images(self, title, series, iteration, local_path, per_image=False):
         exts = ('.png', '.jpg', '.jpeg', '.webp', '.gif')
         files = [f for f in sorted(glob.glob(f"{local_path}/*")) if f.lower().endswith(exts)]
