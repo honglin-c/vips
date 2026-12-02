@@ -4,13 +4,13 @@
 
 *ACM Transactions on Graphics (Proc. SIGGRAPH Asia 2026)*
 
-[**Project page**](https://honglin-c.github.io/vips/) | [**arXiv**](https://arxiv.org/abs/2604.17623) | [**Checkpoint & processed data**](https://huggingface.co/chl9797/vips) | [**Raw dataset**](https://huggingface.co/datasets/chl9797/vips-4d-motion) | [**Data viewer**](https://www.cs.columbia.edu/cg/vips-data/) | [**Data-generation code**](https://github.com/honglin-c/vips-datagen)
+[**Project page**](https://honglin-c.github.io/vips/) | [**arXiv**](https://arxiv.org/abs/2604.17623) | [**Checkpoint & processed data**](https://huggingface.co/chl9797/vips) | [**Raw dataset**](https://huggingface.co/datasets/chl9797/vips-4d-motion) | [**Data viewer**](https://www.cs.columbia.edu/cg/vips-data/) | [**Data-generation code (coming soon)**](https://github.com/honglin-c/vips-datagen)
 
 ![teaser](https://honglin-c.github.io/vips/assets/vips_teaser_v2.png)
 
 ViPS is a feed-forward model that lifts a static auto-rigged mesh into a plausible, editable pose space by distilling motion priors from a pretrained video diffusion model. Given a mesh with a skeleton and skinning weights, ViPS samples diverse, plausible poses for it in about half a second per pose, including for species and characters never seen during training.
 
-The model is a diffusion model over joint poses, conditioned on the mesh geometry and the skeleton. Its training data is built by animating rigged meshes with an image-to-video model, reconstructing the per-frame meshes and optimising the pose of the rig to match every frame. **This repository contains the pose diffusion model: inference, training and dataset preprocessing.** The data-generation pipeline is in a separate repository, [vips-datagen](https://github.com/honglin-c/vips-datagen).
+The model is a diffusion model over joint poses, conditioned on the mesh geometry and the skeleton. Its training data is built by animating rigged meshes with an image-to-video model, reconstructing the per-frame meshes and optimising the pose of the rig to match every frame. **This repository contains the pose diffusion model: inference, training and dataset preprocessing.** The data-generation pipeline will be released in a separate repository, [vips-datagen](https://github.com/honglin-c/vips-datagen) (coming soon).
 
 ## Contents
 
@@ -184,7 +184,7 @@ The model only needs, per character, the fields of one `cond.npy` entry:
 | `mean`, `std` | (J, 3) | Per-joint normalisation statistics |
 | `mesh_path` | str | Textured reference mesh, relative to the folder of `cond.npy` (rendering only) |
 
-Our meshes are auto-rigged with [RigAnything](https://github.com/Isabella98Liu/RigAnything), and the semantic features are computed with [Diff3F](https://github.com/niladridutt/Diffusion-3D-Features). The scripts that run rigging and feature extraction on new meshes are in [vips-datagen](https://github.com/honglin-c/vips-datagen#building-test-sets). Given a rigged rest-pose mesh per character in the layout described in [Preparing a test set](#preparing-a-test-set), `utils.create_dataset_test` writes the `cond.npy`. Pass it with `--cond_path` and name the character with `--object_type`.
+Our meshes are auto-rigged with [RigAnything](https://github.com/Isabella98Liu/RigAnything), and the semantic features are computed with [Diff3F](https://github.com/niladridutt/Diffusion-3D-Features). The scripts that run rigging and feature extraction on new meshes will be released in [vips-datagen](https://github.com/honglin-c/vips-datagen) (coming soon). Given a rigged rest-pose mesh per character in the layout described in [Preparing a test set](#preparing-a-test-set), `utils.create_dataset_test` writes the `cond.npy`. Pass it with `--cond_path` and name the character with `--object_type`.
 
 </details>
 
@@ -246,7 +246,7 @@ All options are defined in `utils/parser_util.py`.
 
 ## Preparing the training data
 
-The training set is built from the output of our video-to-pose data pipeline, [vips-datagen](https://github.com/honglin-c/vips-datagen#running-the-pipeline). `utils.create_dataset` turns that output into a `cond.npy` and per-pose files.
+The training set is built from the output of our video-to-pose data pipeline, [vips-datagen](https://github.com/honglin-c/vips-datagen) (coming soon). `utils.create_dataset` turns that output into a `cond.npy` and per-pose files.
 
 <details>
 <summary>Show details</summary>
@@ -274,7 +274,7 @@ which writes `dataset/<name>/cond.npy` (one entry per character), `poses/` (one 
 
 ## Preparing a test set
 
-Test characters need no pose optimisation: one rigged rest-pose mesh per character is enough. [vips-datagen](https://github.com/honglin-c/vips-datagen#building-test-sets) generates them from species names. Both released test sets were built with `utils.create_dataset_test`.
+Test characters need no pose optimisation: one rigged rest-pose mesh per character is enough. [vips-datagen](https://github.com/honglin-c/vips-datagen) (coming soon) will generate them from species names. Both released test sets were built with `utils.create_dataset_test`.
 
 <details>
 <summary>Show details</summary>
