@@ -72,18 +72,31 @@ Use `test_seen_species` to evaluate generalisation to new individuals of known s
 
 ## Inference
 
-Every character is identified by an object key of the form `<Species>___<individual>___<frame>`, e.g. `Mink___001_00___0000`; the keys of a set are the keys of its `cond.npy`. To sample 10 poses for each of two characters:
+Every character is identified by an object key of the form `<Species>___<individual>___<frame>`, e.g. `Mink___001_00___0000`; the keys of a set are the keys of its `cond.npy`. To sample 10 poses for each of two characters of species never seen during training:
 
 ```shell
 python -m sample.generate \
   --model_path save/all_100_v3_resample_dataset_truebones_bs_32_latentdim_128/model000500000.pt \
   --cond_path dataset/test_unseen_species/cond.npy \
-  --object_type Mink___001_00___0000 Bear___000_00___0000 \
+  --object_type Batman___003___0000 Mink___001_00___0000 \
   --num_repetitions 10 \
-  --output_dir outputs/mink_bear
+  --output_dir outputs/batman_mink
 ```
 
-This writes the posed meshes (`.obj`) and quick preview renders (`.png`) to `outputs/mink_bear`. To sample 10 random characters instead of naming them, replace `--object_type` with `--object_num 10`.
+This writes the posed meshes (`.obj`) and quick preview renders (`.png`) to `outputs/batman_mink`.
+
+For new individuals of species seen during training, sample from the other test set:
+
+```shell
+python -m sample.generate \
+  --model_path save/all_100_v3_resample_dataset_truebones_bs_32_latentdim_128/model000500000.pt \
+  --cond_path dataset/test_seen_species/cond.npy \
+  --object_type Owl___003___0000 Werewolf___000___0000 \
+  --num_repetitions 10 \
+  --output_dir outputs/owl_werewolf
+```
+
+To sample 10 random characters instead of naming them, replace `--object_type` with `--object_num 10`.
 
 <details>
 <summary>All sampling options</summary>
@@ -92,7 +105,7 @@ This writes the posed meshes (`.obj`) and quick preview renders (`.png`) to `out
 | --- | --- |
 | `--model_path` | Checkpoint. `args.json` is read from the same folder. |
 | `--cond_path` | `cond.npy` of the set the characters come from. It must match the keys passed to `--object_type`. |
-| `--object_type` | One or more object keys. All requested characters are sampled in one batch. |
+| `--object_type` | One or more object keys. All requested characters are sampled in one batch, so the poses depend on which characters are requested and in which order. |
 | `--object_num` | Number of random characters to sample, used when `--object_type` is not given. |
 | `--num_repetitions` | Number of poses to sample per character. |
 | `--output_dir` | Output folder. If empty, a `samples_*` folder is created next to the checkpoint. |
@@ -110,6 +123,7 @@ For each character `<key>` and repetition `<r>`, `--output_dir` contains:
 | `<key>_rep_<r>_#0.obj` | Mesh deformed to the sampled pose with linear blend skinning |
 | `<key>_rep_<r>_mesh_#0.npz` | Posed vertices, faces, joint positions, parents and the reference mesh path |
 | `<key>_tpose_mesh.{obj,npz}` | Rest pose, written once per character |
+| `reference_mesh/<key>/` | Copy of the textured reference mesh, written by the preview renderer and used by the [Blender renderer](#rendering-with-blender) |
 | `<key>_rep_<r>_mesh_#0.png` | Quick preview: posed mesh with the skeleton overlaid |
 | `<key>_rep_<r>_mesh_#0_tex.png` | Quick preview: posed textured mesh, using the reference mesh from `glbs/` |
 
@@ -165,7 +179,7 @@ Bear___000_00___0000 Ferret___001_00___0000 Ninja___002___0000 Rabbit___001___00
 The figures in the paper were rendered with [Blender](https://www.blender.org/download/) 4.x, not with the quick preview renderer. To render every sample in an output folder as a textured mesh with the skeleton overlaid, from two viewpoints:
 
 ```shell
-python blender_render/render_samples.py --input_dir outputs/mink_bear --output_dir renders/mink_bear
+python blender_render/render_samples.py --input_dir outputs/batman_mink --output_dir renders/batman_mink
 ```
 
 Add `--num_workers N --worker_idx i` to render with several processes in parallel. See [blender_render/README.md](blender_render/README.md) for all options and for exporting the posed meshes as textured GLBs.
@@ -185,7 +199,7 @@ python -m train.train_vips \
   --gen_during_training --gen_num_repetitions 6 --gen_num_samples 3
 ```
 
-Checkpoints are written to `save/<model_prefix>_dataset_truebones_bs_<batch_size>_latentdim_<latent_dim>/model<step>.pt`.
+Checkpoints are written to `save/<model_prefix>_dataset_truebones_bs_<batch_size>_latentdim_<latent_dim>/model<step>.pt`. If a folder with that name already exists, such as the one of the downloaded checkpoint, a suffix `_1`, `_2`, ... is added instead of overwriting it.
 
 <details>
 <summary>Training set contents and location</summary>
