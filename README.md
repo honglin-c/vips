@@ -10,20 +10,16 @@
 
 ViPS is a feed-forward model that lifts a static auto-rigged mesh into a plausible, editable pose space by distilling motion priors from a pretrained video diffusion model. Given a mesh with a skeleton and skinning weights, ViPS samples diverse, plausible poses for it in about half a second per pose, including for species and characters never seen during training.
 
-The model is a diffusion model over joint poses, conditioned on the mesh geometry and the skeleton. Its training data is built by animating rigged meshes with an image-to-video model, reconstructing the per-frame meshes and optimising the pose of the rig to match every frame. **This repository contains the pose diffusion model: inference, training and dataset preprocessing.** The data-generation pipeline will be released in a separate repository, [vips-datagen](https://github.com/honglin-c/vips-datagen) (coming soon).
+**This repository contains the pose diffusion model: inference, training and dataset preprocessing.** The data-generation pipeline will be released separately in [vips-datagen](https://github.com/honglin-c/vips-datagen) (coming soon).
 
-## Contents
+<details>
+<summary>How the model and its training data are built</summary>
 
-- [Installation](#installation)
-- [Download the checkpoint and test sets](#download-the-checkpoint-and-test-sets)
-- [Inference](#inference)
-- [Rendering with Blender](#rendering-with-blender)
-- [Inference on your own rigged mesh](#inference-on-your-own-rigged-mesh)
-- [Training](#training)
-- [Preparing the training data](#preparing-the-training-data)
-- [Preparing a test set](#preparing-a-test-set)
-- [Limitations](#limitations)
-- [Citation](#citation)
+The model is a diffusion model over joint poses, conditioned on the mesh geometry and the skeleton. Its training data is built by animating rigged meshes with an image-to-video model, reconstructing the per-frame meshes and optimising the pose of the rig to match every frame.
+
+</details>
+
+**Contents:** [Installation](#installation) · [Download](#download-the-checkpoint-and-test-sets) · [Inference](#inference) · [Rendering with Blender](#rendering-with-blender) · [Training](#training) · [Using your own data](#using-your-own-data) · [Limitations](#limitations) · [Citation](#citation)
 
 ## Installation
 
@@ -34,14 +30,12 @@ git clone https://github.com/honglin-c/vips.git
 cd vips
 conda env create -f environment.yaml
 conda activate vips
-pip install git+https://github.com/inbar-2344/Motion.git
+pip install git+https://github.com/inbar-2344/Motion.git   # BVH utilities, not on PyPI
 ```
-
-[Motion](https://github.com/inbar-2344/Motion) provides the BVH utilities. It is not on PyPI, hence the separate install.
 
 ## Download the checkpoint and test sets
 
-The checkpoint and the two processed test sets are on [Hugging Face](https://huggingface.co/chl9797/vips). From the repository root:
+The checkpoint and the two processed test sets (about 5.4 GB) are on [Hugging Face](https://huggingface.co/chl9797/vips). From the repository root:
 
 ```shell
 pip install -U huggingface_hub   # provides the `hf` command
@@ -51,7 +45,10 @@ unzip -q dataset/test_seen_species.zip -d dataset
 unzip -q dataset/test_unseen_species.zip -d dataset
 ```
 
-This downloads about 5.4 GB and produces the layout below:
+Neither test set contains characters used in training: `test_seen_species` holds new individuals of species seen during training, and `test_unseen_species` holds species never seen during training.
+
+<details>
+<summary>Resulting folder layout and test-set details</summary>
 
 ```
 save/
@@ -69,13 +66,13 @@ dataset/
     glbs/
 ```
 
-Neither test set contains characters used in training. Use `test_seen_species` to evaluate generalisation to new individuals of known species, and `test_unseen_species` to evaluate generalisation to new species. The raw data behind both sets (the reference image, SAM 3D mesh and RigAnything rig of every character) is in the [ViPS dataset](https://huggingface.co/datasets/chl9797/vips-4d-motion). It is not needed for inference.
+Use `test_seen_species` to evaluate generalisation to new individuals of known species, and `test_unseen_species` to evaluate generalisation to new species. The raw data behind both sets (the reference image, SAM 3D mesh and RigAnything rig of every character) is in the [ViPS dataset](https://huggingface.co/datasets/chl9797/vips-4d-motion). It is not needed for inference.
+
+</details>
 
 ## Inference
 
-Every character is identified by an object key of the form `<Species>___<individual>___<frame>`, e.g. `Mink___001_00___0000`. The keys of a set are the keys of its `cond.npy`.
-
-To sample 10 poses for each of two characters:
+Every character is identified by an object key of the form `<Species>___<individual>___<frame>`, e.g. `Mink___001_00___0000`; the keys of a set are the keys of its `cond.npy`. To sample 10 poses for each of two characters:
 
 ```shell
 python -m sample.generate \
@@ -86,7 +83,10 @@ python -m sample.generate \
   --output_dir outputs/mink_bear
 ```
 
-To sample 10 random characters instead of naming them, replace `--object_type` with `--object_num 10`.
+This writes the posed meshes (`.obj`) and quick preview renders (`.png`) to `outputs/mink_bear`. To sample 10 random characters instead of naming them, replace `--object_type` with `--object_num 10`.
+
+<details>
+<summary>All sampling options</summary>
 
 | Option | Description |
 | --- | --- |
@@ -98,7 +98,10 @@ To sample 10 random characters instead of naming them, replace `--object_type` w
 | `--output_dir` | Output folder. If empty, a `samples_*` folder is created next to the checkpoint. |
 | `--seed`, `--device` | Random seed (default 10) and GPU index. |
 
-### Outputs
+</details>
+
+<details>
+<summary>Output files and preview rendering</summary>
 
 For each character `<key>` and repetition `<r>`, `--output_dir` contains:
 
@@ -116,12 +119,12 @@ The previews are rendered by `utils/render_npz_dir_to_png.py`, which runs automa
 python utils/render_npz_dir_to_png.py --in_dir <output_dir> --dataset_root dataset/test_unseen_species --overwrite
 ```
 
-### Characters shown in the paper
-
-The characters of the paper's figures are all in the released test sets. Remember to pass the matching `--cond_path`.
+</details>
 
 <details>
-<summary>Show object keys</summary>
+<summary>Object keys of the characters shown in the paper</summary>
+
+The characters of the paper's figures are all in the released test sets. Remember to pass the matching `--cond_path`.
 
 Zero-shot gallery (Fig. 9). From `dataset/test_seen_species/cond.npy`:
 
@@ -159,54 +162,21 @@ Bear___000_00___0000 Ferret___001_00___0000 Ninja___002___0000 Rabbit___001___00
 
 ## Rendering with Blender
 
-The figures in the paper were rendered with Blender, not with the quick preview renderer. [`blender_render/`](blender_render/README.md) renders every sample in the output folder of `sample.generate` as a textured mesh with the skeleton overlaid, from two viewpoints:
+The figures in the paper were rendered with [Blender](https://www.blender.org/download/) 4.x, not with the quick preview renderer. To render every sample in an output folder as a textured mesh with the skeleton overlaid, from two viewpoints:
 
 ```shell
 python blender_render/render_samples.py --input_dir outputs/mink_bear --output_dir renders/mink_bear
 ```
 
-This requires [Blender](https://www.blender.org/download/) 4.x. Add `--num_workers N --worker_idx i` to render with several processes in parallel. See [blender_render/README.md](blender_render/README.md) for all options and for exporting the posed meshes as textured GLBs.
-
-## Inference on your own rigged mesh
-
-The model only needs, per character, the fields of one `cond.npy` entry:
-
-<details>
-<summary>Show details</summary>
-
-| Key | Shape | Description |
-| --- | --- | --- |
-| `vertices`, `faces` | (V, 3), (F, 3) | Rest-pose mesh |
-| `joints`, `parents` | (J, 3), (J,) | Rest-pose skeleton; the root has parent `-1` |
-| `skinning_weights` | (V, J) | Linear blend skinning weights |
-| `joint_features`, `vertex_features` | (J, 2048), (V, 2048) | Per-joint and per-vertex semantic features |
-| `joint_relations`, `joints_graph_dist` | (J, J) | Skeleton graph relations and geodesic distances |
-| `mean`, `std` | (J, 3) | Per-joint normalisation statistics |
-| `mesh_path` | str | Textured reference mesh, relative to the folder of `cond.npy` (rendering only) |
-
-Our meshes are auto-rigged with [RigAnything](https://github.com/Isabella98Liu/RigAnything), and the semantic features are computed with [Diff3F](https://github.com/niladridutt/Diffusion-3D-Features). The scripts that run rigging and feature extraction on new meshes will be released in [vips-datagen](https://github.com/honglin-c/vips-datagen) (coming soon). Given a rigged rest-pose mesh per character in the layout described in [Preparing a test set](#preparing-a-test-set), `utils.create_dataset_test` writes the `cond.npy`. Pass it with `--cond_path` and name the character with `--object_type`.
-
-</details>
+Add `--num_workers N --worker_idx i` to render with several processes in parallel. See [blender_render/README.md](blender_render/README.md) for all options and for exporting the posed meshes as textured GLBs.
 
 ## Training
 
-Training needs the processed training set, `train_set.zip` (1.3 GB) on [Hugging Face](https://huggingface.co/chl9797/vips). It takes about three days on a single RTX A6000 for 500k iterations.
-
-<details>
-<summary>Show details</summary>
-
-Download and extract the training set into `dataset/train_set/`:
+Training needs the processed training set, `train_set.zip` (1.3 GB) on [Hugging Face](https://huggingface.co/chl9797/vips), and takes about three days on a single RTX A6000 for 500k iterations.
 
 ```shell
 hf download chl9797/vips --local-dir . --include "dataset/train_set.zip"
 unzip -q dataset/train_set.zip -d dataset
-```
-
-The folder holds `cond.npy` (one entry per character), `poses/` (one `.npy` per pose sample) and `metadata.txt`. Training reads the dataset from `DATASET_DIR` in `data_loaders/truebones/truebones_utils/param_utils.py`, which points at `dataset/train_set` by default. Change it to train on your own processed set (see [Preparing the training data](#preparing-the-training-data)).
-
-To train from scratch:
-
-```shell
 python -m train.train_vips \
   --model_prefix all_100_v3_resample \
   --lambda_simple 1e0 --lambda_reg 1e1 \
@@ -217,7 +187,17 @@ python -m train.train_vips \
 
 Checkpoints are written to `save/<model_prefix>_dataset_truebones_bs_<batch_size>_latentdim_<latent_dim>/model<step>.pt`.
 
-The released checkpoint was not trained from scratch with this command. It was resumed from step 260k of an earlier run with the same settings but without pose-magnitude resampling of the training data:
+<details>
+<summary>Training set contents and location</summary>
+
+`dataset/train_set/` holds `cond.npy` (one entry per character), `poses/` (one `.npy` per pose sample) and `metadata.txt`. Training reads the dataset from `DATASET_DIR` in `data_loaders/truebones/truebones_utils/param_utils.py`, which points at `dataset/train_set` by default. Change it to train on your own processed set (see [Building a training set](#building-a-training-set)).
+
+</details>
+
+<details>
+<summary>How the released checkpoint was trained</summary>
+
+The released checkpoint was not trained from scratch with the command above. It was resumed from step 260k of an earlier run with the same settings but without pose-magnitude resampling of the training data:
 
 ```shell
 python -m train.train_vips \
@@ -230,6 +210,11 @@ python -m train.train_vips \
   --resume_checkpoint save/all_100_v3_dataset_truebones_bs_32_latentdim_128/model000260000.pt \
   --save_dir save/all_100_v3_resample_dataset_truebones_bs_32_latentdim_128/
 ```
+
+</details>
+
+<details>
+<summary>Training options</summary>
 
 | Option | Description |
 | --- | --- |
@@ -244,12 +229,77 @@ All options are defined in `utils/parser_util.py`.
 
 </details>
 
-## Preparing the training data
+## Using your own data
 
-The training set is built from the output of our video-to-pose data pipeline, [vips-datagen](https://github.com/honglin-c/vips-datagen) (coming soon). `utils.create_dataset` turns that output into a `cond.npy` and per-pose files.
+Our meshes are auto-rigged with [RigAnything](https://github.com/Isabella98Liu/RigAnything), and their semantic features are computed with [Diff3F](https://github.com/niladridutt/Diffusion-3D-Features). The scripts that run rigging and feature extraction on new meshes, and the video-to-pose pipeline that produces training data, will be released in [vips-datagen](https://github.com/honglin-c/vips-datagen) (coming soon).
+
+### Running on your own rigged mesh
+
+The model needs one rigged rest-pose mesh per character; no pose optimisation is required. `utils.create_dataset_test` turns rigged meshes into a `cond.npy`, which you then pass to `sample.generate` with `--cond_path`, naming each character with `--object_type`, as in [Inference](#inference). Both released test sets were built this way.
 
 <details>
-<summary>Show details</summary>
+<summary>Input layout and command</summary>
+
+The script reads the output of the reconstruction and rigging stages, laid out as
+
+```
+<raw_test_dir>/
+  <category>/<Species>/<clip>/               # e.g. bipeds/Duck/000  (the <category> level is optional,
+    sam3d/<frame>.{obj,glb}                  #   and an extra sam3/ level between <Species> and <clip> is accepted)
+    sam3d_vertex_features/<frame>.npy        # per-vertex Diff3F features (optional)
+    riganything/<frame>/<frame>.npz          # rig: joints, parents, skinning_weights, joint_features
+```
+
+Build one `cond.npy` entry per `<Species>___<clip>___<frame>` with
+
+```shell
+python -m utils.create_dataset_test \
+  --raw_data_dir raw_test \
+  --dataset_dir dataset/my_test_set \
+  --train_dataset_dir dataset/train_set
+```
+
+* `--train_dataset_dir` points at the processed training set (the released one or your own). Test characters have no pose statistics of their own, so their `std` is set to the scalar standard deviation of the training set, read from its `cond.npy`.
+* The reference meshes are copied into `<dataset_dir>/meshes/<category>/<Species>/<clip>/<frame>.<ext>` and stored in `cond.npy` as paths relative to `<dataset_dir>`, which the renderer resolves with `--dataset_root`. The released test sets name this folder `glbs/`.
+* `metadata.txt` lists the number of characters per species and the training std scalar used.
+
+</details>
+
+<details>
+<summary>Example: rebuilding a released test character from the raw data</summary>
+
+The raw data of both released test sets is on [Hugging Face](https://huggingface.co/datasets/chl9797/vips-4d-motion) in the layout above, as one tar per species under `test_sets/raw/<set>/<category>/`. For example:
+
+```shell
+hf download chl9797/vips-4d-motion --repo-type dataset --local-dir raw_dl --include "test_sets/raw/test_unseen_species/quadrupeds/Bear.tar"
+mkdir -p raw_test && tar -xf raw_dl/test_sets/raw/test_unseen_species/quadrupeds/Bear.tar -C raw_test
+```
+
+Then run `utils.create_dataset_test` on `raw_test` as above.
+
+</details>
+
+<details>
+<summary>Fields of a <code>cond.npy</code> entry</summary>
+
+| Key | Shape | Description |
+| --- | --- | --- |
+| `vertices`, `faces` | (V, 3), (F, 3) | Rest-pose mesh |
+| `joints`, `parents` | (J, 3), (J,) | Rest-pose skeleton; the root has parent `-1` |
+| `skinning_weights` | (V, J) | Linear blend skinning weights |
+| `joint_features`, `vertex_features` | (J, 2048), (V, 2048) | Per-joint and per-vertex semantic features |
+| `joint_relations`, `joints_graph_dist` | (J, J) | Skeleton graph relations and geodesic distances |
+| `mean`, `std` | (J, 3) | Per-joint normalisation statistics |
+| `mesh_path` | str | Textured reference mesh, relative to the folder of `cond.npy` (rendering only) |
+
+</details>
+
+### Building a training set
+
+`utils.create_dataset` turns the output of the video-to-pose pipeline into a training set: a `cond.npy` and per-pose files.
+
+<details>
+<summary>Input layout and command</summary>
 
 The script expects the pipeline output in the layout
 
@@ -269,47 +319,6 @@ python -m utils.create_dataset --raw_data_dir <raw_data_dir> --dataset_dir datas
 ```
 
 which writes `dataset/<name>/cond.npy` (one entry per character), `poses/` (one `.npy` per pose sample), `visualizations/` and a `metadata.txt` summary. Set `DATASET_DIR` in `param_utils.py` to `dataset/<name>` to train on it.
-
-</details>
-
-## Preparing a test set
-
-Test characters need no pose optimisation: one rigged rest-pose mesh per character is enough. [vips-datagen](https://github.com/honglin-c/vips-datagen) (coming soon) will generate them from species names. Both released test sets were built with `utils.create_dataset_test`.
-
-<details>
-<summary>Show details</summary>
-
-The script reads the output of the reconstruction and rigging stages, laid out as
-
-```
-<raw_test_dir>/
-  <category>/<Species>/<clip>/               # e.g. bipeds/Duck/000  (the <category> level is optional,
-    sam3d/<frame>.{obj,glb}                  #   and an extra sam3/ level between <Species> and <clip> is accepted)
-    sam3d_vertex_features/<frame>.npy        # per-vertex Diff3F features (optional)
-    riganything/<frame>/<frame>.npz          # rig: joints, parents, skinning_weights, joint_features
-```
-
-The raw data of both released test sets is on [Hugging Face](https://huggingface.co/datasets/chl9797/vips-4d-motion) in this layout, as one tar per species under `test_sets/raw/<set>/<category>/`. For example:
-
-```shell
-hf download chl9797/vips-4d-motion --repo-type dataset --local-dir raw_dl --include "test_sets/raw/test_unseen_species/quadrupeds/Bear.tar"
-mkdir -p raw_test && tar -xf raw_dl/test_sets/raw/test_unseen_species/quadrupeds/Bear.tar -C raw_test
-```
-
-Build one `cond.npy` entry per `<Species>___<clip>___<frame>` with
-
-```shell
-python -m utils.create_dataset_test \
-  --raw_data_dir raw_test \
-  --dataset_dir dataset/my_test_set \
-  --train_dataset_dir dataset/train_set
-```
-
-* `--train_dataset_dir` points at the processed training set (the released one or your own). Test characters have no pose statistics of their own, so their `std` is set to the scalar standard deviation of the training set, read from its `cond.npy`.
-* The reference meshes are copied into `<dataset_dir>/meshes/<category>/<Species>/<clip>/<frame>.<ext>` and stored in `cond.npy` as paths relative to `<dataset_dir>`, which the renderer resolves with `--dataset_root`. The released test sets name this folder `glbs/`.
-* `metadata.txt` lists the number of characters per species and the training std scalar used.
-
-Pass the resulting `cond.npy` to `sample.generate` with `--cond_path`, as in [Inference](#inference).
 
 </details>
 
