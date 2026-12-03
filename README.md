@@ -80,10 +80,10 @@ python -m sample.generate \
   --cond_path dataset/test_unseen_species/cond.npy \
   --object_type Batman___003___0000 Mink___001_00___0000 \
   --num_repetitions 10 \
-  --output_dir outputs/batman_mink
+  --output_dir outputs/test_unseen_species
 ```
 
-This writes the posed meshes (`.obj`) and quick preview renders (`.png`) to `outputs/batman_mink`.
+This writes the posed meshes (`.obj`) and quick preview renders (`.png`) to `outputs/test_unseen_species/`.
 
 For new individuals of species seen during training, sample from the other test set:
 
@@ -93,7 +93,7 @@ python -m sample.generate \
   --cond_path dataset/test_seen_species/cond.npy \
   --object_type Owl___003___0000 Werewolf___000___0000 \
   --num_repetitions 10 \
-  --output_dir outputs/owl_werewolf
+  --output_dir outputs/test_seen_species
 ```
 
 To sample 10 random characters instead of naming them, replace `--object_type` with `--object_num 10`.
@@ -130,7 +130,7 @@ For each character `<key>` and repetition `<r>`, `--output_dir` contains:
 The previews are rendered by `utils/render_npz_dir_to_png.py`, which runs automatically after sampling. Set `VIPS_SKIP_RENDER=1` to skip it, and render later with
 
 ```shell
-python utils/render_npz_dir_to_png.py --in_dir <output_dir> --dataset_root dataset/test_unseen_species --overwrite
+python utils/render_npz_dir_to_png.py --in_dir outputs/test_unseen_species --dataset_root dataset/test_unseen_species --overwrite
 ```
 
 </details>
@@ -179,7 +179,7 @@ Bear___000_00___0000 Ferret___001_00___0000 Ninja___002___0000 Rabbit___001___00
 The figures in the paper were rendered with [Blender](https://www.blender.org/download/) 4.x, not with the quick preview renderer. To render every sample in an output folder as a textured mesh with the skeleton overlaid, from two viewpoints:
 
 ```shell
-python blender_render/render_samples.py --input_dir outputs/batman_mink --output_dir renders/batman_mink
+python blender_render/render_samples.py --input_dir outputs --output_dir renders
 ```
 
 Add `--num_workers N --worker_idx i` to render with several processes in parallel. See [blender_render/README.md](blender_render/README.md) for all options and for exporting the posed meshes as textured GLBs.
